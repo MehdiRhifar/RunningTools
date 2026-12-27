@@ -135,7 +135,8 @@
 .calc-pair .calc-field:not(:has(.calc-unit)) .calc-name span { grid-column: 1 / -1; text-align: left; }
 .calc-pair input { grid-area: value; height: 52px; text-align: left; }
 .calc-pair .calc-unit { grid-area: unit; font-size: 13px; }
-.calc-pair .calc-unit select { height: 44px; margin-block: -6px; padding-right: 17px; }
+/* Sized for the units, not for the longer names of the runner's paces. */
+.calc-pair .calc-unit select { max-width: 4.7em; height: 44px; margin-block: -6px; padding-right: 17px; }
 .calc-pair .calc-unit svg { top: 9px; width: 13px; height: 13px; }
 .calc-computed input { color: var(--accent); font-weight: 600; }
 .calc-help {

@@ -1,4 +1,5 @@
 import './App.css'
+import { useState } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { InstallPrompt } from './component/InstallPrompt.tsx'
 import { NavBar } from './component/NavBar/NavBar.tsx'
@@ -8,6 +9,8 @@ import { restoreCalculation } from './page/AllInOnePage/calculator.ts'
 import { BaremePage } from './page/BaremePage/BaremePage.tsx'
 import { EquivalentPage } from './page/EquivalentPage/EquivalentPage.tsx'
 import PageNotFound from './page/PageNotFound.tsx'
+import { restorePaces } from './page/ProfilePage/paces.ts'
+import { ProfilePage } from './page/ProfilePage/ProfilePage.tsx'
 import { restoreSession } from './page/SessionPage/session.ts'
 import { SessionPage } from './page/SessionPage/SessionPage.tsx'
 import { SheetPage } from './page/SessionPage/SheetPage.tsx'
@@ -19,6 +22,8 @@ function App() {
     restoreCalculation
   )
   const [session, setSession] = useSaved('session', restoreSession)
+  const [paces, setPaces] = useSaved('paces', restorePaces)
+  const [sessionText, setSessionText] = useState('')
   return (
     <MillisecondsProvider>
       <NavBar />
@@ -29,6 +34,7 @@ function App() {
             <AllInOnePacePage
               calculation={calculation}
               onChange={setCalculation}
+              paces={paces}
             />
           }
         />
@@ -36,7 +42,19 @@ function App() {
         <Route path="/distance" element={<Navigate to="/" replace />} />
         <Route
           path="/seance"
-          element={<SessionPage session={session} onChange={setSession} />}
+          element={
+            <SessionPage
+              session={session}
+              onChange={setSession}
+              paces={paces}
+              text={sessionText}
+              onText={setSessionText}
+            />
+          }
+        />
+        <Route
+          path="/profil"
+          element={<ProfilePage paces={paces} onChange={setPaces} />}
         />
         <Route path="/seance/fiche" element={<SheetPage session={session} />} />
         <Route

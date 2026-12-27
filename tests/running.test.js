@@ -27,13 +27,16 @@ const {
   restoreCalculation,
   defaultPassage,
   defaultStep,
+  setPace,
 } = await vite.ssrLoadModule('/src/page/AllInOnePage/calculator.ts')
 const {
   editBlock,
   editLine,
   emptyLine,
   emptySession,
+  lineDistance,
   lineTime,
+  namedPaces,
   parseRest,
   readBlocks,
   removeLine,
@@ -42,6 +45,8 @@ const {
   timeLabel,
   totals,
 } = await vite.ssrLoadModule('/src/page/SessionPage/session.ts')
+const { editPace, references, restorePaces, savedPaces } =
+  await vite.ssrLoadModule('/src/page/ProfilePage/paces.ts')
 
 const example = solve('pace', { distance: 800, time: 155 })
 const empty = { run: {}, target: 'pace' }
@@ -675,6 +680,124 @@ test('séance : la lecture garde les séries, avec leur récup', () => {
   )
 })
 
+test('allures : saisies en allure ou en km/h, et retrouvées', () => {
+  for (const [text, expected] of [
+    ['335', 215],
+    ['3:35', 215],
+    ["3'35", 215],
+    ['4', 240],
+    ['18', 200],
+    ['16,8', 3600 / 16.8],
+    ['16.8', 3600 / 16.8],
+    ['', undefined],
+    ['0', undefined],
+    ['3:75', undefined],
+    ['abc', undefined],
+    ['99', undefined],
+    ['2000', undefined],
+  ])
+    assert.equal(editPace({ semi: 225 }, 'seuil', text).seuil, expected, text)
+  const paces = editPace({ semi: 225 }, 'vma', '19')
+  assert.deepEqual(restorePaces(JSON.parse(JSON.stringify(paces))), paces)
+  assert.deepEqual(
+    savedPaces(paces).map(({ id }) => id),
+    ['vma', 'semi']
+  )
+  for (const saved of [null, 5, 'x', [], { seuil: 'x', semi: -1, autre: 200 }])
+    assert.deepEqual(restorePaces(saved), {})
+})
+
+test('allures : appliquées à une ligne sans perdre ce qui est saisi', () => {
+  const byDistance = setPace(type(blank, { distance: '1000' }), 215)
+  assert.deepEqual([byDistance.run.time, byDistance.target], [215, 'time'])
+  const byTime = setPace(type(blank, { time: '3:00' }), 200)
+  assert.deepEqual([byTime.run.distance, byTime.target], [900, 'distance'])
+  // Changing one's mind keeps the time typed in, not the distance worked out.
+  assert.equal(setPace(byTime, 240).run.time, 180)
+  assert.equal(setPace(byTime, 240).run.distance, 750)
+  const both = type(blank, { distance: '1000', time: '3:30' })
+  assert.deepEqual(setPace(both, 200).run, {
+    distance: 1000,
+    time: 200,
+    pace: 200,
+  })
+  assert.equal(setPace(blank, 200).run.pace, 200)
+  // The rest of the line stays as it is.
+  const line = type(blank, { reps: '5', distance: '400', rest: '1' })
+  assert.deepEqual([setPace(line, 200).reps, setPace(line, 200).rest], [5, 60])
+  // The calculator finds the time of its distance.
+  const race = {
+    run: solve('pace', { distance: 10000, time: 3000 }),
+    target: 'pace',
+  }
+  assert.deepEqual(setPace(race, 215), {
+    run: { distance: 10000, time: 2150, pace: 215 },
+    target: 'time',
+  })
+})
+
+test('allures : un nom dans le texte prend l’allure enregistrée', () => {
+  const paces = { '3000m': 195, '5000m': 203, vma: 190, seuil: 222 }
+  const read = (line) => [plain({ zones: [], percent: null, ...line })]
+  const pace = (line) =>
+    readBlocks(read({ reps: 1, distance: 1000, ...line }), paces)[0].lines[0]
+      .run.pace
+  assert.equal(pace({ zones: ['seuil'] }), 222)
+  assert.equal(pace({ zones: ['Seuil'] }), 222)
+  assert.equal(pace({ zones: ['3000m', '5000m'] }), 199)
+  assert.equal(pace({ zones: ['vma'], percent: 95 }), 200)
+  assert.equal(pace({ zones: [], percent: 95 }), 200)
+  // Written figures win, and nothing is guessed from half a range.
+  assert.equal(pace({ zones: ['seuil'], pace: '3:20' }), 200)
+  assert.equal(pace({ zones: ['seuil'], time: '3:30' }), 210)
+  assert.equal(pace({ zones: ['seuil', '10km'] }), undefined)
+  for (const zones of [undefined, null, 'seuil', [], [3, null], ['autre']])
+    assert.equal(pace({ zones }), undefined)
+  const [timed] = readBlocks(
+    read({ reps: 1, time: '3:42', zones: ['seuil'] }),
+    paces
+  )
+  assert.equal(timed.lines[0].run.distance, 1000)
+
+  const named = namedPaces(
+    [
+      ...read({ distance: 1000, zones: ['seuil', '10km'] }),
+      ...read({ distance: 400, zones: ['vma'], percent: 95 }),
+      ...read({ distance: 200, zones: ['vma'], percent: 95 }),
+      ...read({ distance: 1000, time: '3:30', zones: ['semi'] }),
+      null,
+    ],
+    paces
+  )
+  assert.deepEqual(named, [
+    { label: '10 km à Seuil (SV2)', pace: undefined, missing: ['10 km'] },
+    { label: '95 % VMA', pace: 200, missing: [] },
+  ])
+})
+
+test('séance : une ligne au temps arrondit sa distance', () => {
+  const timed = (time, pace) => setPace(type(blank, { time }), pace)
+  assert.equal(lineDistance(timed('3:00', 276)), '650')
+  assert.equal(lineDistance(timed('8:00', 222)), '2160')
+  assert.equal(lineDistance(timed('0:30', 190)), '158')
+  assert.equal(lineDistance(type(blank, { time: '3:00' })), '')
+  // A typed distance is left alone, and so is the exact value behind.
+  const typed = type(blank, { distance: '652', time: '3:00' })
+  assert.equal(lineDistance(typed), '652')
+  assert.equal(
+    totals([{ sets: 1, lines: [timed('3:00', 276)] }]).distance,
+    180000 / 276
+  )
+  // No passage at half of a distance nobody chose.
+  assert.deepEqual(marks(timed('0:30', 190), 200), [])
+  assert.deepEqual(marks(timed('3:00', 200), 200), [
+    '200 0:40',
+    '400 1:20',
+    '600 2:00',
+    '800 2:40',
+  ])
+})
+
 test('séance : une lecture inutilisable ne donne aucune ligne', () => {
   for (const read of [undefined, null, 'x', {}, [], [null, 3, {}]]) {
     assert.deepEqual(readBlocks(read), [])
@@ -725,6 +848,13 @@ test('séance : la fonction ne renvoie que ce que le modèle a lu', async () => 
     assert.equal(answer.status, 200)
     assert.deepEqual(await answer.json(), read)
     assert.equal(calls[0].messages[1].content[0].text, '3x1000')
+    // The function keeps its own copy of the names the page knows.
+    const { blocks } = calls[0].response_format.json_schema.schema.properties
+    const { zones } = blocks.items.properties.lines.items.properties
+    assert.deepEqual(
+      [...zones.items.enum].sort(),
+      references.map(({ id }) => id).sort()
+    )
 
     for (const [failure, status] of [
       [says('{"blocks":', 'length'), 503],

@@ -71,6 +71,18 @@ export function editCalculation(
   return { target, run: editField(target, run, id, text, unit) }
 }
 
+// Run at a known pace, keeping whichever of the distance or time was typed in.
+export function setPace<T extends Calculation>(calculation: T, pace: number) {
+  const { run, target } = calculation
+  const timed = run.time && (target === 'distance' || !run.distance)
+  const computed: Measure = timed ? 'distance' : 'time'
+  return {
+    ...calculation,
+    target: computed,
+    run: solve(computed, { ...run, pace }),
+  }
+}
+
 export function editField(
   target: Measure,
   run: Run,

@@ -10,7 +10,9 @@ import {
   passages,
   positive,
   solve,
+  decimal,
 } from '../AllInOnePage/calculator.ts'
+import { Named, namedPace, Paces } from '../ProfilePage/paces.ts'
 
 // One line of a session: 3 × 1000 m in 3:30, 1:30 rest between repetitions,
 // then a longer rest before the next line. Durations are in seconds.
@@ -122,15 +124,28 @@ function readDuration(value: unknown) {
 
 type Read = Partial<Record<string, unknown>> | null
 
-// The model only copies the text, so missing times and paces are worked out
-// here, and anything unusable is left empty.
-function readLine(read: Read): Line {
-  const { reps, distance, time, pace, rest, after } = read ?? {}
-  const run = {
+function readRun(read: Read) {
+  const { distance, time, pace } = read ?? {}
+  return {
     distance: typeof distance === 'number' ? distance : undefined,
     time: readDuration(time),
     pace: readDuration(pace),
   }
+}
+
+// A named pace only serves a line whose own figures don't settle it.
+function readNamed(read: Read, paces: Paces) {
+  const { distance, time, pace } = readRun(read)
+  if (pace || (distance && time)) return
+  return namedPace(read?.zones, read?.percent, paces)
+}
+
+// The model only copies the text, so missing times and paces are worked out
+// here, and anything unusable is left empty.
+function readLine(read: Read, paces: Paces): Line {
+  const { reps, rest, after } = read ?? {}
+  const run = readRun(read)
+  run.pace ??= readNamed(read, paces)?.pace
   // No one runs a kilometre in 90 s: such a pace is the time of a sprint.
   if (run.distance && !run.time && run.pace && run.pace < 90) {
     run.time = run.pace
@@ -151,10 +166,14 @@ function readLine(read: Read): Line {
   return { ...line, rest: undefined, after: line.after ?? line.rest }
 }
 
-function readBlock(read: Read): Block[] {
-  const lines = Array.isArray(read?.lines)
-    ? read.lines.map(readLine).filter(isFilled)
-    : []
+function rawLines(read: Read): Read[] {
+  return Array.isArray(read?.lines) ? read.lines : []
+}
+
+function readBlock(read: Read, paces: Paces): Block[] {
+  const lines = rawLines(read)
+    .map((line) => readLine(line, paces))
+    .filter(isFilled)
   if (!lines.length) return []
   const sets = count(read?.sets)
   const between = readDuration(read?.between)
@@ -171,12 +190,23 @@ function readBlock(read: Read): Block[] {
 }
 
 // Turn what /api/session read into blocks.
-export function readBlocks(read: unknown): Block[] {
+export function readBlocks(read: unknown, paces: Paces = {}): Block[] {
   if (!Array.isArray(read)) return []
-  const blocks = read.flatMap(readBlock)
+  const blocks = read.flatMap((block) => readBlock(block, paces))
   // Nothing follows the last block, even when the text ends with R3'.
   return blocks.map((block, index) =>
     index < blocks.length - 1 ? block : { ...block, after: undefined }
+  )
+}
+
+// The paces the text calls by name, each listed once.
+export function namedPaces(read: unknown, paces: Paces): Named[] {
+  if (!Array.isArray(read)) return []
+  const named = read
+    .flatMap(rawLines)
+    .flatMap((line) => readNamed(line, paces) ?? [])
+  return named.filter(
+    ({ label }, index) => named.findIndex((n) => n.label === label) === index
   )
 }
 
@@ -226,10 +256,23 @@ export function lineTime({ run, target }: Line) {
   return timeLabel(run.time, target !== 'time' || isSprint(run.distance))
 }
 
+// Run by the clock, such as 6 × 3:00: the distance only follows from the pace.
+export const isTimed = ({ run, target }: Line) =>
+  target === 'distance' && !!run.time
+
+// Then a rough distance is enough: 652.2 m is 650 m.
+export function lineDistance(line: Line) {
+  const { distance } = line.run
+  if (!distance) return ''
+  if (!isTimed(line)) return decimal(distance, 1)
+  const nearest = distance < 200 ? 1 : 10
+  return decimal(Math.round(distance / nearest) * nearest)
+}
+
 // Intermediate times, without the finish. An endless list falls back to the
 // automatic step.
-export function splits({ run }: Line, step: number) {
-  const { distance, pace } = run
+export function splits(line: Line, step: number) {
+  const { distance, pace } = line.run
   if (!distance || !pace || distance <= 100) return []
   const every =
     step && distance / step <= maxSplits + 1 ? step : defaultStep(distance)
@@ -238,7 +281,7 @@ export function splits({ run }: Line, step: number) {
   )
   // Runners check their pace early on, so 200 m is there whatever the step.
   if (distance > 200 && !marks.includes(200)) marks.unshift(200)
-  if (!marks.length) marks.push(distance / 2)
+  if (!marks.length && !isTimed(line)) marks.push(distance / 2)
   return marks.map((mark) => ({
     mark,
     time: timeLabel((mark * pace) / 1000, isSprint(distance)),

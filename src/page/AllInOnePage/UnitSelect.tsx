@@ -1,3 +1,4 @@
+import { ReactNode } from 'react'
 import { ChevronDownIcon } from '@heroicons/react/24/outline'
 
 export function UnitSelect({
@@ -5,11 +6,13 @@ export function UnitSelect({
   unit,
   units,
   onChange,
+  children,
 }: {
   label: string
   unit: string
   units: string[]
   onChange: (unit: string) => void
+  children?: ReactNode
 }) {
   return (
     <label className="calc-unit">
@@ -23,6 +26,7 @@ export function UnitSelect({
             {value}
           </option>
         ))}
+        {children}
       </select>
       <ChevronDownIcon />
     </label>

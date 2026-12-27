@@ -1,8 +1,14 @@
 import { useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Link } from 'react-router-dom'
-import { PlusIcon, XMarkIcon } from '@heroicons/react/24/outline'
-import { decimal, paceLabel } from '../AllInOnePage/calculator.ts'
+import {
+  ChevronDownIcon,
+  PlusIcon,
+  XMarkIcon,
+} from '@heroicons/react/24/outline'
+import { paceLabel, setPace } from '../AllInOnePage/calculator.ts'
+import { PaceOptions } from '../ProfilePage/PaceOptions.tsx'
+import { Paces, Reference } from '../ProfilePage/paces.ts'
 import { PasteSession } from './PasteSession.tsx'
 import { SessionField } from './SessionField.tsx'
 import { Splits } from './Splits.tsx'
@@ -16,6 +22,7 @@ import {
   isFilled,
   Line,
   LineField,
+  lineDistance,
   lineTime,
   removeLine,
   Session,
@@ -42,9 +49,9 @@ const restLabel = (seconds?: number) =>
   seconds ? timeLabel(seconds, true) : ''
 
 function lineValue(line: Line, id: LineField) {
-  const { distance, pace } = line.run
+  const { pace } = line.run
   if (id === 'reps') return String(line.reps)
-  if (id === 'distance') return distance ? decimal(distance, 1) : ''
+  if (id === 'distance') return lineDistance(line)
   if (id === 'time') return lineTime(line)
   if (id === 'pace') return pace ? paceLabel(pace, false) : ''
   return restLabel(line[id])
@@ -53,9 +60,19 @@ function lineValue(line: Line, id: LineField) {
 type SessionProps = {
   session: Session
   onChange: (session: Session) => void
+  paces: Paces
+  // Kept by the app, so the text survives a detour through the paces.
+  text: string
+  onText: (text: string) => void
 }
 
-export function SessionPage({ session, onChange }: SessionProps) {
+export function SessionPage({
+  session,
+  onChange,
+  paces,
+  text,
+  onText,
+}: SessionProps) {
   const { blocks, step } = session
   // Start the fields afresh when a line goes away: one may keep the focus, or
   // unfinished text, that belonged to it.
@@ -63,6 +80,7 @@ export function SessionPage({ session, onChange }: SessionProps) {
   const [clears, setClears] = useState(0)
   const list = useRef<HTMLDivElement>(null)
   const lines = blocks.flatMap((block) => block.lines)
+  const hasPaces = Object.values(paces).some(Boolean)
 
   // Add something to a block, then go to its last field of that kind.
   function add(index: number, block: Block, field: LineField | BlockField) {
@@ -149,7 +167,27 @@ export function SessionPage({ session, onChange }: SessionProps) {
             </div>
             <div className="session-detail">
               {field('pace')}
-              <span>/km</span>
+              {hasPaces ? (
+                <label className="session-reference">
+                  /km
+                  <ChevronDownIcon aria-hidden="true" />
+                  <select
+                    aria-label={'Mes allures, ligne ' + (position + 1)}
+                    value=""
+                    onChange={(event) => {
+                      const pace = paces[event.target.value as Reference]
+                      if (pace) changeLine(setPace(line, pace))
+                    }}
+                  >
+                    <option value="" disabled>
+                      Mes allures
+                    </option>
+                    <PaceOptions paces={paces} />
+                  </select>
+                </label>
+              ) : (
+                <span>/km</span>
+              )}
               {line.reps > 1 && (
                 <>
                   <span className="session-end">récup</span>
@@ -232,6 +270,9 @@ export function SessionPage({ session, onChange }: SessionProps) {
         key={'text' + clears}
         session={session}
         onChange={replace}
+        paces={paces}
+        text={text}
+        onText={onText}
       />
       <div ref={list} key={version}>
         {blocks.map(renderBlock)}
@@ -274,6 +315,7 @@ export function SessionPage({ session, onChange }: SessionProps) {
             onClick={() => {
               replace({ ...emptySession, step })
               setClears(clears + 1)
+              onText('')
             }}
           >
             Effacer

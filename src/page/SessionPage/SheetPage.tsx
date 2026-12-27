@@ -4,7 +4,9 @@ import { Splits } from './Splits.tsx'
 import {
   Block,
   filledBlocks,
+  isTimed,
   Line,
+  lineDistance,
   lineTime,
   Session,
   timeLabel,
@@ -12,8 +14,10 @@ import {
 } from './session.ts'
 import './session.css'
 
-function title({ reps, run }: Line, time: string) {
-  const effort = run.distance ? decimal(run.distance, 1) + ' m' : time
+function title(line: Line, time: string) {
+  const { reps, run } = line
+  const effort =
+    run.distance && !isTimed(line) ? lineDistance(line) + ' m' : time
   return reps > 1 ? reps + ' × ' + effort : effort
 }
 
@@ -22,6 +26,10 @@ type LineProps = { line: Line; after?: number; step: number }
 function SheetLine({ line, after, step }: LineProps) {
   const { distance, pace } = line.run
   const label = lineTime(line)
+  const speed = pace && paceLabel(pace, false) + ' /km'
+  // The figure to hold goes in large: the time of a distance, else the pace.
+  const timed = isTimed(line)
+  const detail = timed ? 'env. ' + lineDistance(line) + ' m' : speed
   const repeated = line.reps > 1
   // After a single repetition, that rest is the only one.
   const pause = repeated ? line.rest : after
@@ -30,11 +38,11 @@ function SheetLine({ line, after, step }: LineProps) {
       <section className="session-line">
         <header>
           <h2>{title(line, label)}</h2>
-          {distance && <strong>{label}</strong>}
+          {distance && <strong>{timed ? speed : label}</strong>}
         </header>
         {(pace || pause) && (
           <p>
-            <span>{pace && paceLabel(pace, false) + ' /km'}</span>
+            <span>{pace && detail}</span>
             {pause && <span>récup {timeLabel(pause, true)}</span>}
           </p>
         )}

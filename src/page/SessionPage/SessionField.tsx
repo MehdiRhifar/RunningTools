@@ -10,7 +10,7 @@ type FieldProps<T> = {
   onChange: (item: T) => void
 }
 
-// One value of a line or of a block, edited as text.
+// One value of a line, a block or the runner's paces, edited as text.
 export function SessionField<T>({
   id,
   label,

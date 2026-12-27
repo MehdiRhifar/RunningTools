@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { readBlocks, Session } from './session.ts'
+import { Link } from 'react-router-dom'
+import { Named, namedLabel, Paces } from '../ProfilePage/paces.ts'
+import { namedPaces, readBlocks, Session } from './session.ts'
 
 const unavailable =
   'La lecture ne marche pas pour l’instant. Remplis les lignes à la main.'
@@ -12,17 +14,26 @@ type Filled = {
   before: Session
   after: Session
   note: string
+  named: Named[]
 }
 
 type PasteProps = {
   session: Session
   onChange: (session: Session) => void
+  paces: Paces
+  text: string
+  onText: (text: string) => void
 }
 
 // Fill in the lines from a session written in plain text. The text stays
 // there afterwards, to check the lines against it.
-export function PasteSession({ session, onChange }: PasteProps) {
-  const [text, setText] = useState('')
+export function PasteSession({
+  session,
+  onChange,
+  paces,
+  text,
+  onText,
+}: PasteProps) {
   const [reading, setReading] = useState(false)
   const [error, setError] = useState('')
   const [filled, setFilled] = useState<Filled | null>(null)
@@ -48,14 +59,15 @@ export function PasteSession({ session, onChange }: PasteProps) {
         return
       }
       const answer = await response.json()
-      const blocks = readBlocks(answer?.blocks)
+      const blocks = readBlocks(answer?.blocks, paces)
       if (!blocks.length) {
         setError('Je n’ai pas trouvé de séance dans ce texte.')
         return
       }
       const note = typeof answer.note === 'string' ? answer.note.trim() : ''
       const after = { step: session.step, blocks }
-      setFilled({ before: session, after, note })
+      const named = namedPaces(answer.blocks, paces)
+      setFilled({ before: session, after, note, named })
       onChange(after)
     } catch {
       if (!controller.signal.aborted)
@@ -66,6 +78,8 @@ export function PasteSession({ session, onChange }: PasteProps) {
   }
 
   const count = filled?.after.blocks.flatMap(({ lines }) => lines).length ?? 0
+  const known = filled?.named.filter(({ pace }) => pace) ?? []
+  const missing = [...new Set(filled?.named.flatMap((named) => named.missing))]
   return (
     <form
       className="session-paste"
@@ -81,7 +95,7 @@ export function PasteSession({ session, onChange }: PasteProps) {
         value={text}
         readOnly={reading}
         onChange={(event) => {
-          setText(event.target.value)
+          onText(event.target.value)
           setError('')
         }}
       />
@@ -111,6 +125,15 @@ export function PasteSession({ session, onChange }: PasteProps) {
             {count > 1 ? count + ' lignes remplies' : '1 ligne remplie'},
             vérifie les chiffres.
             {filled.note && <> À noter : {filled.note}</>}
+          </p>
+        )}
+        {known.length > 0 && (
+          <p>D’après tes allures : {known.map(namedLabel).join(', ')}.</p>
+        )}
+        {missing.length > 0 && (
+          <p>
+            À remplir dans ton <Link to="/profil">profil</Link>, puis à relire :{' '}
+            {missing.join(', ')}.
           </p>
         )}
       </div>

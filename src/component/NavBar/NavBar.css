@@ -53,6 +53,11 @@
 }
 .navbar-back { color: var(--run-muted); font-size: 14px; line-height: 44px; }
 .navbar-back:hover { color: white; }
+/* As wide as a finger, with the icon flush with the edge of the page. */
+.navbar-profile { display: grid; place-items: center end; width: 44px; height: 44px; color: var(--run-muted); }
+.navbar-profile svg { width: 25px; height: 25px; }
+.navbar-profile:hover { color: white; }
+.navbar-profile[aria-current] { color: var(--run-accent); }
 .navbar-container :focus-visible { outline: 2px solid var(--run-accent); outline-offset: 2px; }
 @media (max-width: 620px), (max-height: 680px) {
   .navbar-container { margin-top: 14px; }

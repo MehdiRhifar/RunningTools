@@ -2,6 +2,8 @@ import { useRef, useState } from 'react'
 import { ChevronDownIcon, PencilIcon } from '@heroicons/react/24/outline'
 import { useMilliseconds } from '../../contexts/MillisecondsContext.tsx'
 import { useSaved } from '../../Utils/useSaved.ts'
+import { PaceOptions } from '../ProfilePage/PaceOptions.tsx'
+import { Paces, Reference } from '../ProfilePage/paces.ts'
 import {
   Calculation,
   clock,
@@ -12,6 +14,7 @@ import {
   Field,
   isSprint,
   paceLabel,
+  setPace,
 } from './calculator.ts'
 import { PassageTable } from './PassageTable.tsx'
 import { TrainingTools } from './TrainingTools.tsx'
@@ -40,9 +43,14 @@ const labels = {
 type CalculatorProps = {
   calculation: Calculation
   onChange: (calculation: Calculation) => void
+  paces: Paces
 }
 
-export function AllInOnePacePage({ calculation, onChange }: CalculatorProps) {
+export function AllInOnePacePage({
+  calculation,
+  onChange,
+  paces,
+}: CalculatorProps) {
   const { isMillisecondsMode: precise } = useMilliseconds()
   const { run, target } = calculation
   const { distance, time, pace } = run
@@ -221,11 +229,19 @@ export function AllInOnePacePage({ calculation, onChange }: CalculatorProps) {
             label="Unité d’allure ou de vitesse"
             unit={rateUnit}
             units={['min/km', 'km/h']}
-            onChange={(nextUnit) => {
+            onChange={(choice) => {
+              const saved = paces[choice as Reference]
+              if (saved) return replaceCalculation(setPace(calculation, saved))
               setDraft(null)
-              setRateUnit(nextUnit)
+              setRateUnit(choice)
             }}
-          />
+          >
+            {Object.values(paces).some(Boolean) && (
+              <optgroup label="Mes allures">
+                <PaceOptions paces={paces} speed={rate === 'speed'} />
+              </optgroup>
+            )}
+          </UnitSelect>
         )}
       </div>
     )

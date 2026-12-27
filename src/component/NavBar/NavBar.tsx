@@ -1,3 +1,4 @@
+import { UserCircleIcon } from '@heroicons/react/24/outline'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useMilliseconds } from '../../contexts/MillisecondsContext.tsx'
 import './NavBar.css'
@@ -30,10 +31,14 @@ export function NavBar() {
             Centièmes
           </label>
         )}
-        {isSheet && (
+        {isSheet ? (
           <Link className="navbar-back" to="/seance" replace>
             Modifier
           </Link>
+        ) : (
+          <NavLink className="navbar-profile" to="/profil" aria-label="Profil">
+            <UserCircleIcon aria-hidden="true" />
+          </NavLink>
         )}
       </div>
       {!isSheet && (
