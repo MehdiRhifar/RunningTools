@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { ChevronDownIcon, PencilIcon } from '@heroicons/react/24/outline'
 import { useMilliseconds } from '../../contexts/MillisecondsContext.tsx'
+import { useSaved } from '../../Utils/useSaved.ts'
 import {
   Calculation,
   clock,
@@ -46,7 +47,9 @@ export function AllInOnePacePage({ calculation, onChange }: CalculatorProps) {
   const { run, target } = calculation
   const { distance, time, pace } = run
   const [unit, setUnit] = useState<string>()
-  const [rateUnit, setRateUnit] = useState('min/km')
+  const [rateUnit, setRateUnit] = useSaved<string>('rateUnit', (saved) =>
+    saved === 'km/h' ? saved : 'min/km'
+  )
   const [draft, setDraft] = useState<{ id: Field; text: string } | null>(null)
   const [focus, setFocus] = useState<Field | null>(null)
   const timeInput = useRef<HTMLInputElement>(null)

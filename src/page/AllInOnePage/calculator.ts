@@ -34,6 +34,20 @@ export function solve(target: Measure, input: Run): Run {
   }
 }
 
+// Shown on the very first visit, so the page never opens empty.
+const example: Calculation = {
+  run: solve('pace', { distance: 10000, time: 3000 }),
+  target: 'pace',
+}
+
+// Bring back the last calculation. A cleared one stays empty.
+export function restoreCalculation(saved: unknown): Calculation {
+  const { run, target } = (saved ?? {}) as Partial<Calculation>
+  if (!run || !target || !['distance', 'time', 'pace'].includes(target))
+    return example
+  return { run: solve(target, run), target }
+}
+
 export function atPercent(pace?: number, percent?: number) {
   return pace && percent && percent > 0 ? (pace * 100) / percent : undefined
 }

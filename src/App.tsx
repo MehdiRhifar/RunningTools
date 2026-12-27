@@ -1,20 +1,20 @@
-import { useState } from 'react'
 import './App.css'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { InstallPrompt } from './component/InstallPrompt.tsx'
 import { NavBar } from './component/NavBar/NavBar.tsx'
 import { MillisecondsProvider } from './contexts/MillisecondsContext.tsx'
 import { AllInOnePacePage } from './page/AllInOnePage/AllInOnePacePage.tsx'
-import { Calculation } from './page/AllInOnePage/calculator.ts'
+import { restoreCalculation } from './page/AllInOnePage/calculator.ts'
 import { BaremePage } from './page/BaremePage/BaremePage.tsx'
 import { EquivalentPage } from './page/EquivalentPage/EquivalentPage.tsx'
 import PageNotFound from './page/PageNotFound.tsx'
+import { useSaved } from './Utils/useSaved.ts'
 
 function App() {
-  const [calculation, setCalculation] = useState<Calculation>({
-    run: {},
-    target: 'pace',
-  })
+  const [calculation, setCalculation] = useSaved(
+    'calculation',
+    restoreCalculation
+  )
   return (
     <MillisecondsProvider>
       <NavBar />

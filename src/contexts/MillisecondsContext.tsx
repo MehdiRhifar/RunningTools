@@ -1,5 +1,6 @@
 // contexts/MillisecondsContext.tsx
-import { createContext, useContext, useState, ReactNode } from 'react';
+import { createContext, useContext, ReactNode } from 'react';
+import { useSaved } from '../Utils/useSaved.ts';
 
 interface MillisecondsContextType {
   isMillisecondsMode: boolean;
@@ -13,10 +14,10 @@ interface MillisecondsProviderProps {
 }
 
 export function MillisecondsProvider({ children }: MillisecondsProviderProps) {
-  const [isMillisecondsMode, setIsMillisecondsMode] = useState(false);
+  const [isMillisecondsMode, setIsMillisecondsMode] = useSaved('hundredths', saved => saved === true);
 
   const toggleMillisecondsMode = () => {
-    setIsMillisecondsMode(prev => !prev);
+    setIsMillisecondsMode(!isMillisecondsMode);
   };
 
   return (

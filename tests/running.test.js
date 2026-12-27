@@ -24,6 +24,7 @@ const {
   parseDistance,
   parseTime,
   passages,
+  restoreCalculation,
   defaultPassage,
   defaultStep,
 } = await vite.ssrLoadModule('/src/page/AllInOnePage/calculator.ts')
@@ -337,4 +338,40 @@ test('une distance calculée ne change pas la lecture du temps', () => {
   state = editCalculation(state, 'pace', '5:00', 'm')
   assert.deepEqual([state.target, state.run.distance], ['distance', 200])
   assert.equal(editCalculation(state, 'time', '58', 'm').run.time, 3480)
+})
+
+test('le dernier calcul est retrouvé à l’identique après fermeture', () => {
+  const reopen = (state) =>
+    restoreCalculation(JSON.parse(JSON.stringify(state)))
+  let state = { run: example, target: 'pace' }
+  assert.deepEqual(reopen(state), state)
+  state = editCalculation(state, 'distance', '400', 'm')
+  assert.deepEqual(reopen(state), state)
+  state = editCalculation(empty, 'time', '4500', 'km')
+  assert.equal(reopen(state).run.time, 2700)
+  state = editCalculation(state, 'pace', '430', 'km')
+  assert.deepEqual(reopen(state), state)
+  assert.equal(state.target, 'distance')
+})
+
+test('un calcul effacé reste vide, la première visite montre un exemple', () => {
+  const { run } = restoreCalculation(JSON.parse(JSON.stringify(empty)))
+  assert.ok(!run.distance && !run.time && !run.pace)
+
+  const first = { distance: 10000, time: 3000, pace: 300 }
+  for (const saved of [null, undefined, 5, 'x', [], {}, { run: first }])
+    assert.deepEqual(restoreCalculation(saved).run, first)
+  assert.deepEqual(restoreCalculation({ run: {}, target: 'x' }).run, first)
+})
+
+test('des données enregistrées abîmées ne donnent jamais un faux résultat', () => {
+  for (const distance of [null, '800', -800, 0, {}]) {
+    const { run } = restoreCalculation({
+      run: { distance, time: 155, pace: 1 },
+      target: 'pace',
+    })
+    assert.equal(run.time, 155)
+    assert.equal(run.distance, undefined)
+    assert.equal(run.pace, undefined)
+  }
 })
