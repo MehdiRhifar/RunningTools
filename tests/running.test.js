@@ -29,10 +29,14 @@ const {
   defaultStep,
 } = await vite.ssrLoadModule('/src/page/AllInOnePage/calculator.ts')
 const {
+  editBlock,
   editLine,
+  emptyLine,
   emptySession,
   lineTime,
   parseRest,
+  readBlocks,
+  removeLine,
   restoreSession,
   splits,
   timeLabel,
@@ -388,7 +392,7 @@ test('des données enregistrées abîmées ne donnent jamais un faux résultat',
 
 const type = (line, fields) =>
   Object.entries(fields).reduce((l, [id, text]) => editLine(l, id, text), line)
-const blank = emptySession.lines[0]
+const blank = emptyLine
 const marks = (line, step) =>
   splits(line, step).map(({ mark, time }) => mark + ' ' + time)
 
@@ -510,37 +514,234 @@ test('séance : les passages automatiques s’adaptent à chaque ligne', () => {
 })
 
 test('séance : la durée compte les récups entre répétitions et entre lignes', () => {
-  const { lines } = restoreSession(null)
-  assert.deepEqual(totals(lines), { time: 2089, rest: 945, distance: 5800 })
-  const single = type(blank, { distance: '400', time: '76', after: '3' })
-  assert.deepEqual(totals([single]), { time: 76, rest: 0, distance: 400 })
-  assert.deepEqual(totals([blank]), { time: 0, rest: 0, distance: 0 })
+  const { blocks } = restoreSession(null)
+  assert.deepEqual(totals(blocks), { time: 2089, rest: 945, distance: 5800 })
+  const alone = (line) => [{ sets: 1, lines: [line], after: 180 }]
+  const single = type(blank, { distance: '400', time: '76' })
+  assert.deepEqual(totals(alone(single)), { time: 76, rest: 0, distance: 400 })
+  assert.deepEqual(totals(alone(blank)), { time: 0, rest: 0, distance: 0 })
+})
+
+test('séance : une série compte autant de fois que demandé', () => {
+  const first = type(blank, { distance: '1000', time: '330', after: '1' })
+  const second = type(blank, {
+    reps: '2',
+    distance: '200',
+    time: '36',
+    rest: '30',
+  })
+  let block = { sets: 1, lines: [first, second], after: 300 }
+  block = editBlock(block, 'sets', '3')
+  block = editBlock(block, 'rest', '4')
+  assert.deepEqual([block.sets, block.rest], [3, 240])
+  for (const text of ['', '0', '1', 'x', '100'])
+    assert.equal(editBlock(block, 'sets', text).sets, 3, text)
+  // 3 × (210 + 60 + 36 + 30 + 36) and two rests of 240 between the sets.
+  const alone = { time: 1596, rest: 750, distance: 4200 }
+  assert.deepEqual(totals([block]), alone)
+  const next = { sets: 1, lines: [first] }
+  assert.deepEqual(totals([block, next]), {
+    time: 1596 + 300 + 210,
+    rest: 750 + 300,
+    distance: 5200,
+  })
+  assert.deepEqual(removeLine([block, next], 1), [
+    { ...block, lines: [first] },
+    next,
+  ])
+  assert.deepEqual(removeLine([block, next], 2), [block])
 })
 
 test('séance : retrouvée à l’identique, et sans planter si elle est abîmée', () => {
-  const reopen = (value) => restoreSession(JSON.parse(JSON.stringify(value)))
+  const stored = (value) => JSON.parse(JSON.stringify(value))
+  const reopen = (value) => restoreSession(stored(value))
   const session = restoreSession(null)
-  assert.deepEqual(reopen(session), session)
-  assert.equal(reopen(emptySession).lines.length, 1)
-  assert.equal(reopen(emptySession).lines[0].run.distance, undefined)
-  for (const saved of [5, 'x', [], {}, { lines: [] }, { lines: 'x' }])
+  assert.deepEqual(stored(reopen(session)), stored(session))
+  const [{ lines }] = reopen(emptySession).blocks
+  assert.equal(lines.length, 1)
+  assert.equal(lines[0].run.distance, undefined)
+  for (const saved of [5, 'x', [], {}, { lines: [] }, { blocks: 'x' }])
     assert.deepEqual(restoreSession(saved), session)
-  const damaged = restoreSession({
-    step: 7,
-    lines: [
-      null,
-      3,
-      { reps: 'x', run: { distance: '800', time: -1 }, rest: {} },
-    ],
+  const broken = { reps: 'x', run: { distance: '800', time: -1 }, rest: {} }
+  for (const saved of [
+    { step: 7, lines: [null, 3, broken] },
+    { step: 7, blocks: [null, 3, { sets: -1, lines: 'x', rest: {} }] },
+    { step: 7, blocks: [{ sets: 2.5, lines: [null, 3, broken] }] },
+  ]) {
+    const { blocks, step } = restoreSession(saved)
+    assert.equal(step, 0)
+    for (const { sets, rest, lines } of blocks) {
+      assert.deepEqual([sets, rest], [1, undefined])
+      for (const { reps, run, rest } of lines) {
+        assert.deepEqual([reps, rest], [1, undefined])
+        assert.deepEqual(Object.values(run).filter(Boolean), [])
+      }
+    }
+  }
+})
+
+test('séance : celle enregistrée avant les séries est conservée', () => {
+  const run = { distance: 1000, time: 210, pace: 210 }
+  const line = { reps: 3, run, target: 'pace', rest: 90 }
+  const { blocks, step } = restoreSession({
+    step: 200,
+    lines: [{ ...line, after: 180 }, line],
   })
-  assert.equal(damaged.step, 0)
-  for (const { reps, run, rest } of damaged.lines) {
-    assert.equal(reps, 1)
-    assert.deepEqual(run, {
-      distance: undefined,
-      time: undefined,
-      pace: undefined,
-    })
-    assert.equal(rest, undefined)
+  assert.equal(step, 200)
+  assert.deepEqual(
+    blocks.map(({ sets, lines, after }) => [sets, lines[0].reps, after]),
+    [
+      [1, 3, 180],
+      [1, 3, undefined],
+    ]
+  )
+  assert.deepEqual(blocks[0].lines[0].run, run)
+  assert.equal(blocks[0].lines[0].after, undefined)
+  assert.equal(blocks[0].lines[0].rest, 90)
+})
+
+const none = { distance: null, time: null, pace: null, rest: null, after: null }
+const plain = (line) => ({ sets: 1, lines: [{ ...none, ...line }] })
+
+test('séance : la lecture d’un texte devient des lignes calculées', () => {
+  const blocks = readBlocks([
+    plain({ reps: 3, distance: 1000, time: '3:30', rest: '1:30' }),
+    plain({ reps: 6, distance: 200, time: '35', after: '3:00' }),
+    plain({ reps: 10, distance: 400, pace: '18 km/h' }),
+    plain({ reps: 3, time: '8:00', pace: '4:00/km' }),
+    plain({ reps: 8, distance: 300, after: '3:00' }),
+  ])
+  const [a, b, c, d, e] = blocks.map(({ lines }) => lines[0])
+  assert.equal(a.run.pace, 210)
+  assert.equal(a.rest, 90)
+  assert.equal(a.target, 'pace')
+  assert.equal(b.run.time, 35)
+  assert.equal(blocks[1].after, 180)
+  assert.equal(c.run.time, 80)
+  assert.equal(c.target, 'time')
+  assert.equal(d.run.distance, 2000)
+  assert.equal(d.target, 'distance')
+  assert.deepEqual([e.reps, e.run.distance, e.run.time], [8, 300, undefined])
+  assert.equal(blocks[4].after, undefined)
+  const reopened = restoreSession({ step: 0, blocks }).blocks
+  assert.equal(JSON.stringify(reopened), JSON.stringify(blocks))
+  const [sprint] = readBlocks([plain({ reps: 6, distance: 200, pace: '35' })])
+  const { time, pace } = sprint.lines[0].run
+  assert.deepEqual([time, pace], [35, 175])
+})
+
+test('séance : la lecture garde les séries, avec leur récup', () => {
+  const lines = [
+    { ...none, reps: 1, distance: 1000, time: '3:30', after: '1:00' },
+    { ...none, reps: 1, distance: 200, time: '0:36' },
+  ]
+  const next = plain({ reps: 1, distance: 400 })
+  const read = (block) => {
+    const [first] = readBlocks([block, next])
+    return [first.sets, first.lines.length, first.rest, first.after]
+  }
+  assert.deepEqual(read({ sets: 3, lines, between: '4:00' }), [3, 2, 240, 240])
+  // The model sometimes leaves the rest between sets on the last line.
+  const last = [lines[0], { ...lines[1], after: '4:00' }]
+  assert.deepEqual(read({ sets: 3, lines: last }), [3, 2, 240, 240])
+  assert.deepEqual(
+    read({ sets: 3, lines: last, between: '2:00' }),
+    [3, 2, 120, 240]
+  )
+  const [series] = readBlocks([{ sets: 3, lines: last }, next])
+  assert.deepEqual(
+    series.lines.map(({ after }) => after),
+    [60, undefined]
+  )
+  assert.equal(
+    readBlocks([{ sets: 3, lines, between: '4:00' }])[0].after,
+    undefined
+  )
+  // On a single repetition, a rest is the one before the next line.
+  const moved = [{ ...lines[0], after: null, rest: '1:00' }, lines[1]]
+  const [{ lines: fixed }] = readBlocks([{ sets: 3, lines: moved }])
+  assert.deepEqual([fixed[0].rest, fixed[0].after], [undefined, 60])
+  // Without repetition, each line stands alone; 10 × (400 m) is a plain line.
+  assert.deepEqual(
+    readBlocks([{ sets: 1, lines }]).map(({ after }) => after),
+    [60, undefined]
+  )
+  const [short] = readBlocks([
+    { sets: 10, lines: [{ ...none, reps: 1, distance: 400 }], between: '1:00' },
+  ])
+  assert.deepEqual(
+    [short.sets, short.lines[0].reps, short.lines[0].rest],
+    [1, 10, 60]
+  )
+})
+
+test('séance : une lecture inutilisable ne donne aucune ligne', () => {
+  for (const read of [undefined, null, 'x', {}, [], [null, 3, {}]]) {
+    assert.deepEqual(readBlocks(read), [])
+    assert.deepEqual(readBlocks([{ sets: 2, lines: read }]), [])
+  }
+  const [{ sets, lines }] = readBlocks([
+    {
+      sets: 'x',
+      lines: [
+        { reps: -2, distance: 400, time: '3:75', pace: 'vite', rest: {} },
+      ],
+    },
+  ])
+  assert.deepEqual([sets, lines[0].reps], [1, 1])
+  assert.equal(lines[0].run.distance, 400)
+  assert.equal(lines[0].run.time, undefined)
+  assert.equal(lines[0].rest, undefined)
+})
+
+test('séance : la fonction ne renvoie que ce que le modèle a lu', async () => {
+  const { POST } = await vite.ssrLoadModule('/api/session.ts')
+  const { fetch } = globalThis
+  const { error } = console
+  const calls = []
+  let reply
+  globalThis.fetch = async (url, { body }) => {
+    calls.push(JSON.parse(body))
+    if (reply instanceof Error) throw reply
+    const { status = 200, ...answer } = reply
+    return Response.json(answer, { status })
+  }
+  console.error = () => {}
+  const send = (body) =>
+    POST(new Request('http://x/api/session', { method: 'POST', body }))
+  const ask = (text) => send(JSON.stringify({ text }))
+  const says = (content, finish_reason = 'stop') => ({
+    choices: [{ finish_reason, message: { content } }],
+  })
+  try {
+    for (const body of ['', 'x', '{}', '{"text":3}', '{"text":"  "}'])
+      assert.equal((await send(body)).status, 400)
+    assert.equal((await ask('x'.repeat(1501))).status, 413)
+    assert.equal(calls.length, 0)
+
+    const read = { blocks: [], note: 'échauffement 20 min' }
+    reply = says(JSON.stringify(read))
+    const answer = await ask(' 3x1000 ')
+    assert.equal(answer.status, 200)
+    assert.deepEqual(await answer.json(), read)
+    assert.equal(calls[0].messages[1].content[0].text, '3x1000')
+
+    for (const [failure, status] of [
+      [says('{"blocks":', 'length'), 503],
+      [says(null, 'content_filter'), 503],
+      [says('pas du JSON'), 503],
+      [{ status: 401, error: { code: 401, message: 'x' } }, 503],
+      [{ status: 402, error: { code: 402, message: 'x' } }, 503],
+      [{ status: 429, error: { code: 429, message: 'x' } }, 429],
+      [{ error: { code: 429, message: 'x' } }, 429],
+      [{ error: { code: 502, message: 'x' } }, 503],
+      [new TypeError('fetch failed'), 503],
+    ]) {
+      reply = failure
+      assert.equal((await ask('3x1000')).status, status)
+    }
+  } finally {
+    globalThis.fetch = fetch
+    console.error = error
   }
 })

@@ -1,16 +1,23 @@
 import { useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Link } from 'react-router-dom'
-import { PlusIcon } from '@heroicons/react/24/outline'
+import { PlusIcon, XMarkIcon } from '@heroicons/react/24/outline'
 import { decimal, paceLabel } from '../AllInOnePage/calculator.ts'
+import { PasteSession } from './PasteSession.tsx'
+import { SessionField } from './SessionField.tsx'
 import { Splits } from './Splits.tsx'
 import {
+  Block,
+  BlockField,
+  editBlock,
   editLine,
+  emptyLine,
   emptySession,
   isFilled,
   Line,
   LineField,
   lineTime,
+  removeLine,
   Session,
   steps,
   timeLabel,
@@ -25,84 +32,22 @@ const labels: Record<LineField, string> = {
   rest: 'Récupération entre les répétitions',
   after: 'Récupération avant la ligne suivante',
 }
+const blockLabels: Record<BlockField, string> = {
+  sets: 'Nombre de séries',
+  rest: 'Récupération entre les séries',
+  after: 'Récupération après la série',
+}
 
-function fieldValue(line: Line, id: LineField) {
+const restLabel = (seconds?: number) =>
+  seconds ? timeLabel(seconds, true) : ''
+
+function lineValue(line: Line, id: LineField) {
   const { distance, pace } = line.run
   if (id === 'reps') return String(line.reps)
   if (id === 'distance') return distance ? decimal(distance, 1) : ''
   if (id === 'time') return lineTime(line)
   if (id === 'pace') return pace ? paceLabel(pace, false) : ''
-  const seconds = line[id]
-  return seconds ? timeLabel(seconds, true) : ''
-}
-
-type FieldProps = {
-  id: LineField
-  line: Line
-  number: number
-  onChange: (line: Line) => void
-}
-
-function SessionField({ id, line, number, onChange }: FieldProps) {
-  const [draft, setDraft] = useState<string | null>(null)
-  const [focused, setFocused] = useState(false)
-  const beforeEdit = useRef(line)
-  const value = fieldValue(line, id)
-  const invalid = !!draft && !value && !/^0+[:.,]?0*$/.test(draft)
-  const { distance, time, pace } = line.run
-  const computed = id === line.target && !!(distance && time && pace)
-  const classes = [
-    'session-' + id,
-    computed && 'session-computed',
-    value.length > 6 && 'session-small',
-  ]
-
-  return (
-    <input
-      className={classes.filter(Boolean).join(' ')}
-      type="text"
-      inputMode={id === 'reps' ? 'numeric' : 'decimal'}
-      enterKeyHint="next"
-      autoComplete="off"
-      spellCheck={false}
-      maxLength={id === 'reps' ? 2 : 8}
-      aria-label={labels[id] + ', ligne ' + number}
-      aria-invalid={invalid}
-      placeholder={id === 'distance' ? '0' : '0:00'}
-      // Unfinished text gives way once another field provides the value.
-      value={draft !== null && (focused || invalid) ? draft : value}
-      onFocus={(event) => {
-        beforeEdit.current = line
-        setFocused(true)
-        if (!invalid) setDraft(null)
-        event.currentTarget.select()
-      }}
-      onChange={(event) => {
-        setDraft(event.target.value)
-        onChange(editLine(beforeEdit.current, id, event.target.value))
-      }}
-      onBlur={() => {
-        setFocused(false)
-        if (!invalid) setDraft(null)
-      }}
-      onKeyDown={(event) => {
-        const input = event.currentTarget
-        if (event.key === 'Escape') {
-          onChange(beforeEdit.current)
-          setDraft(null)
-          input.blur()
-        }
-        if (event.key === 'Enter') {
-          const inputs = [
-            ...(input.closest('main')?.querySelectorAll('input') ?? []),
-          ]
-          const next = inputs[inputs.indexOf(input) + 1]
-          if (next) next.focus()
-          else input.blur()
-        }
-      }}
-    />
-  )
+  return restLabel(line[id])
 }
 
 type SessionProps = {
@@ -111,103 +56,195 @@ type SessionProps = {
 }
 
 export function SessionPage({ session, onChange }: SessionProps) {
-  const { lines, step } = session
-  const [selected, setSelected] = useState<number | null>(null)
+  const { blocks, step } = session
   // Start the fields afresh when a line goes away: one may keep the focus, or
   // unfinished text, that belonged to it.
   const [version, setVersion] = useState(0)
+  const [clears, setClears] = useState(0)
   const list = useRef<HTMLDivElement>(null)
+  const lines = blocks.flatMap((block) => block.lines)
 
-  function add() {
-    const { reps, rest, after } = lines[lines.length - 1]
-    const line: Line = { ...emptySession.lines[0], reps, rest, after }
+  // Add something to a block, then go to its last field of that kind.
+  function add(index: number, block: Block, field: LineField | BlockField) {
+    const updated = [...blocks]
+    updated[index] = block
     // Focus within the tap, otherwise phones don't open the keyboard.
-    flushSync(() => onChange({ step, lines: [...lines, line] }))
-    const added = list.current?.lastElementChild
-    added?.querySelector('input')?.focus()
-    added?.scrollIntoView({ block: 'nearest' })
+    flushSync(() => onChange({ step, blocks: updated }))
+    const inputs = list.current?.children[index]?.querySelectorAll('input')
+    const input = [...(inputs ?? [])]
+      .filter(({ classList }) => classList.contains('session-' + field))
+      .pop()
+    input?.focus()
+    input?.closest('.session-line')?.scrollIntoView({ block: 'nearest' })
+  }
+
+  function addLine() {
+    const { sets, lines, after } = blocks[blocks.length - 1]
+    const { reps, rest } = sets > 1 ? emptyLine : lines[0]
+    const line = { ...emptyLine, reps, rest }
+    add(blocks.length, { sets: 1, lines: [line], after }, 'reps')
+  }
+
+  function addSets() {
+    const { sets, lines } = blocks[blocks.length - 1]
+    const unused = sets === 1 && !isFilled(lines[0])
+    const index = blocks.length - (unused ? 1 : 0)
+    add(index, { sets: 2, lines: [emptyLine] }, 'sets')
   }
 
   function replace(updated: Session) {
     onChange(updated)
-    setSelected(null)
     setVersion(version + 1)
+  }
+
+  let number = 0
+  function renderBlock(block: Block, index: number) {
+    const repeated = block.sets > 1
+    const change = (updated: Block) =>
+      onChange({
+        step,
+        blocks: blocks.map((b, i) => (i === index ? updated : b)),
+      })
+    const blockField = (id: BlockField, label = blockLabels[id]) => (
+      <SessionField
+        id={id}
+        label={label}
+        value={id === 'sets' ? String(block.sets) : restLabel(block[id])}
+        item={block}
+        edit={(item, text) => editBlock(item, id, text)}
+        onChange={change}
+      />
+    )
+
+    const rows = block.lines.map((line, place) => {
+      const position = number++
+      const { distance, time, pace } = line.run
+      const solved = !!(distance && time && pace)
+      const changeLine = (updated: Line) =>
+        change({
+          ...block,
+          lines: block.lines.map((l, i) => (i === place ? updated : l)),
+        })
+      const field = (id: LineField) => (
+        <SessionField
+          id={id}
+          label={labels[id] + ', ligne ' + (position + 1)}
+          value={lineValue(line, id)}
+          computed={solved && id === line.target}
+          item={line}
+          edit={(item, text) => editLine(item, id, text)}
+          onChange={changeLine}
+        />
+      )
+      return (
+        <div key={place} role="group" aria-label={'Ligne ' + (position + 1)}>
+          <div className="session-line">
+            <div className="session-effort">
+              {field('reps')}
+              <span>×</span>
+              {field('distance')}
+              <span>m</span>
+              <small>en</small>
+              {field('time')}
+            </div>
+            <div className="session-detail">
+              {field('pace')}
+              <span>/km</span>
+              {line.reps > 1 && (
+                <>
+                  <span className="session-end">récup</span>
+                  {field('rest')}
+                </>
+              )}
+            </div>
+            <Splits line={line} step={step} />
+            {lines.length > 1 && (
+              <button
+                type="button"
+                className="session-remove"
+                aria-label={'Retirer la ligne ' + (position + 1)}
+                onClick={() =>
+                  replace({ step, blocks: removeLine(blocks, position) })
+                }
+              >
+                <XMarkIcon aria-hidden="true" />
+              </button>
+            )}
+          </div>
+          {place < block.lines.length - 1 && (
+            <div className="session-pause">puis récup {field('after')}</div>
+          )}
+        </div>
+      )
+    })
+
+    return (
+      <div key={index}>
+        {repeated ? (
+          <section className="session-sets-block" aria-label="Série">
+            <div className="session-sets-head">
+              {blockField('sets')} séries de
+            </div>
+            {rows}
+            <div className="session-sets-foot">
+              <button
+                type="button"
+                className="session-add"
+                aria-label="Ajouter une ligne à la série"
+                onClick={() => {
+                  const { reps, rest } = block.lines[block.lines.length - 1]
+                  const line = { ...emptyLine, reps, rest }
+                  add(
+                    index,
+                    { ...block, lines: [...block.lines, line] },
+                    'reps'
+                  )
+                }}
+              >
+                <PlusIcon aria-hidden="true" />
+                Ligne
+              </button>
+              <span>récup</span>
+              {blockField('rest')}
+              <span>entre séries</span>
+            </div>
+          </section>
+        ) : (
+          rows
+        )}
+        {index < blocks.length - 1 && (
+          <div className="session-pause">
+            puis récup{' '}
+            {blockField(
+              'after',
+              repeated ? undefined : labels.after + ', ligne ' + number
+            )}
+          </div>
+        )}
+      </div>
+    )
   }
 
   return (
     <main className="calculator session">
       <h1 className="sr-only">Séance</h1>
+      <PasteSession
+        key={'text' + clears}
+        session={session}
+        onChange={replace}
+      />
       <div ref={list} key={version}>
-        {lines.map((line, index) => {
-          const field = (id: LineField) => (
-            <SessionField
-              id={id}
-              line={line}
-              number={index + 1}
-              onChange={(updated) =>
-                onChange({
-                  step,
-                  lines: lines.map((l, i) => (i === index ? updated : l)),
-                })
-              }
-            />
-          )
-          return (
-            <div
-              key={index}
-              role="group"
-              aria-label={'Ligne ' + (index + 1)}
-              onFocus={() => setSelected(index)}
-            >
-              <div
-                className={
-                  selected === index && lines.length > 1
-                    ? 'session-line session-selected'
-                    : 'session-line'
-                }
-              >
-                <div className="session-effort">
-                  {field('reps')}
-                  <span>×</span>
-                  {field('distance')}
-                  <span>m</span>
-                  <small>en</small>
-                  {field('time')}
-                </div>
-                <div className="session-detail">
-                  {field('pace')}
-                  <span>/km</span>
-                  {line.reps > 1 && (
-                    <>
-                      <span>récup</span>
-                      {field('rest')}
-                    </>
-                  )}
-                </div>
-                <Splits line={line} step={step} />
-              </div>
-              {index < lines.length - 1 && (
-                <div className="session-pause">puis récup {field('after')}</div>
-              )}
-            </div>
-          )
-        })}
+        {blocks.map(renderBlock)}
       </div>
       <div className="session-actions">
-        <button type="button" className="session-add" onClick={add}>
+        <button type="button" className="session-add" onClick={addLine}>
           <PlusIcon aria-hidden="true" />
-          Ajouter une ligne
+          Ligne
         </button>
-        {selected !== null && lines.length > 1 && (
-          <button
-            type="button"
-            onClick={() =>
-              replace({ step, lines: lines.filter((_, i) => i !== selected) })
-            }
-          >
-            Retirer la ligne {selected + 1}
-          </button>
-        )}
+        <button type="button" className="session-add" onClick={addSets}>
+          <PlusIcon aria-hidden="true" />
+          Série
+        </button>
       </div>
       <div
         className="session-steps"
@@ -220,7 +257,7 @@ export function SessionPage({ session, onChange }: SessionProps) {
             key={metres}
             type="button"
             aria-pressed={metres === step}
-            onClick={() => onChange({ lines, step: metres })}
+            onClick={() => onChange({ blocks, step: metres })}
           >
             {metres ? metres + ' m' : 'Auto'}
           </button>
@@ -234,7 +271,10 @@ export function SessionPage({ session, onChange }: SessionProps) {
           <button
             type="button"
             className="session-clear"
-            onClick={() => replace({ ...emptySession, step })}
+            onClick={() => {
+              replace({ ...emptySession, step })
+              setClears(clears + 1)
+            }}
           >
             Effacer
           </button>

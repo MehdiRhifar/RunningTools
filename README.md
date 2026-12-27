@@ -8,6 +8,11 @@ C'est un projet qui permet aux coureurs de calculer rapidement et facilement dif
 
 runningtools.fr répond à tous ces problèmes !
 
+## Lire une séance en texte
+Dans l'onglet Séance, le champ « Coller une séance » appelle `api/session.ts`, une fonction Vercel qui interroge Claude Haiku par OpenRouter.
+Elle a besoin de la variable `OPENROUTER_API_KEY`, à définir dans les réglages du projet Vercel. Sans elle, le reste du site marche normalement.
+En local, `npm run dev` ne lance pas cette fonction : utiliser `npm run dev:vercel`.
+
 ## Lancement en local
 To run the project with jetbrain tools : 
 

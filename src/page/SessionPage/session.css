@@ -3,7 +3,6 @@
   background: var(--run-field);
   border-radius: var(--radius);
 }
-.session-selected { box-shadow: inset 2px 0 var(--accent); }
 .session-effort, .session-detail, .session-pause {
   display: flex;
   align-items: center;
@@ -14,8 +13,35 @@
 .session-effort small { margin-left: auto; font-size: 15px; }
 .session-detail, .session-pause { font-size: 15px; }
 .session-detail { margin-top: 5px; }
-.session-detail span:nth-of-type(2) { margin-left: auto; }
+.session-end { margin-left: auto; }
+/* A small cross in the corner. Its touch target reaches out of the line, and
+   the time field stays on top where they meet. */
+.session-line:has(.session-remove) { position: relative; padding-right: 18px; }
+.calculator .session-remove {
+  position: absolute;
+  top: -22px;
+  right: -10px;
+  display: grid;
+  place-items: end;
+  width: 44px;
+  padding: 0 13px 5px 0;
+  color: var(--muted);
+}
+.calculator .session-remove svg { width: 13px; height: 13px; }
+.calculator.session .session-time { position: relative; z-index: 1; }
 .session-pause { justify-content: center; min-height: 36px; padding-bottom: 2px; }
+/* Lines repeated together, held by a rule on their left. */
+.session-sets-block { padding-left: 12px; border-left: 2px solid #505050; }
+.session-sets-head, .session-sets-foot {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #c8c8c8;
+  font-size: 15px;
+}
+.session-sets-head { padding-bottom: 8px; }
+.session-sets-foot { min-height: 44px; }
+.session-sets-foot button { margin-right: auto; font-size: 14px; }
 .calculator.session input {
   flex: none;
   width: 60px;
@@ -30,7 +56,7 @@
 .calculator.session input:focus { border-color: var(--accent); box-shadow: 0 1px var(--accent); }
 .calculator.session input[aria-invalid=true] { border-color: #ff887e; box-shadow: 0 1px #ff887e; }
 .calculator.session .session-effort input { height: 42px; font-size: 26px; }
-.calculator.session .session-reps { width: 38px; }
+.calculator.session .session-reps, .calculator.session .session-sets { width: 38px; }
 .calculator.session .session-distance { flex: 0 1 84px; }
 .calculator.session .session-time { width: 88px; }
 .calculator.session .session-pace { width: 66px; }
@@ -47,13 +73,36 @@
 }
 .session-splits small { color: var(--muted); font-size: 13px; font-weight: 400; }
 
+.session-paste { margin-bottom: 14px; font-size: 14px; }
+.session-paste textarea {
+  display: block;
+  width: 100%;
+  max-height: 180px;
+  padding: 11px 14px;
+  color: var(--run-text);
+  font-size: 16px;
+  line-height: 1.4;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  outline: none;
+  resize: none;
+  field-sizing: content;
+}
+.session-paste textarea:focus { border-color: var(--accent); }
+.session-paste textarea::placeholder { color: #85858d; }
+.session-paste-actions { display: flex; justify-content: space-between; }
+.calculator .session-paste button { color: var(--muted); }
+.calculator .session-paste [type=submit]:enabled { color: var(--accent); }
+.session-paste p { padding-bottom: 4px; color: #c8c8c8; line-height: 1.45; }
+
 .session-actions, .session-steps {
   display: flex;
   align-items: center;
   min-height: 48px;
   font-size: 14px;
 }
-.session-actions { justify-content: space-between; margin-top: 4px; color: var(--muted); }
+.session-actions { gap: 22px; margin-top: 4px; color: var(--muted); }
 .session button { min-height: 44px; }
 .calculator .session-add { display: flex; align-items: center; gap: 6px; color: var(--accent); }
 .session-steps { margin-bottom: 14px; color: #c8c8c8; border-top: 1px solid var(--line); }
@@ -86,6 +135,9 @@
 .session-sheet .session-line p { color: #c8c8c8; font-size: 15px; line-height: 1.4; }
 .session-sheet .session-splits { margin-top: 4px; line-height: 1.4; }
 .session-sheet .session-pause { min-height: 24px; padding-bottom: 5px; }
+.session-sheet .session-sets-block { margin-bottom: 5px; }
+.session-sheet .session-sets-head { justify-content: space-between; padding-bottom: 4px; }
+.session-sheet .session-sets-head strong { color: var(--run-text); font-size: 18px; }
 .session-total { padding-top: 4px; color: var(--muted); font-size: 13px; text-align: center; }
 body:has(.session-sheet) .install-prompt { display: none !important; }
 

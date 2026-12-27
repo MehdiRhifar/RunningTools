@@ -4,7 +4,9 @@ import {
   defaultStep,
   editCalculation,
   isSprint,
+  Measure,
   parseClock,
+  parseDecimal,
   passages,
   positive,
   solve,
@@ -13,51 +15,169 @@ import {
 // One line of a session: 3 × 1000 m in 3:30, 1:30 rest between repetitions,
 // then a longer rest before the next line. Durations are in seconds.
 export type Line = Calculation & { reps: number; rest?: number; after?: number }
-export type Session = { lines: Line[]; step: number }
+// A line on its own, or lines run several times over: 2 × (1000 m, 200 m) with
+// a rest between the sets. The rest after a block is never on its last line.
+export type Block = {
+  sets: number
+  lines: Line[]
+  rest?: number
+  after?: number
+}
+export type Session = { blocks: Block[]; step: number }
 export type LineField = 'reps' | 'distance' | 'time' | 'pace' | 'rest' | 'after'
+export type BlockField = 'sets' | 'rest' | 'after'
 
 // Distance between passages: 0 adapts it to each line, as in the calculator.
 export const steps = [0, 100, 200, 400]
 const maxSplits = 50
 
+export const emptyLine: Line = { reps: 1, run: {}, target: 'pace' }
 export const emptySession: Session = {
-  lines: [{ reps: 1, run: {}, target: 'pace' }],
+  blocks: [{ sets: 1, lines: [emptyLine] }],
   step: 0,
 }
 
-function line(
+function single(
   reps: number,
   distance: number,
   time: number,
   rest: number
-): Line {
+): Block {
   const run = solve('pace', { distance, time })
-  return { reps, run, target: 'pace', rest, after: 180 }
+  return { sets: 1, lines: [{ reps, run, target: 'pace', rest }], after: 180 }
 }
 
 // Shown on the very first visit, so the page explains itself.
 const example: Session = {
-  lines: [line(3, 1000, 210, 90), line(4, 400, 76, 60), line(6, 200, 35, 45)],
+  blocks: [
+    single(3, 1000, 210, 90),
+    single(4, 400, 76, 60),
+    single(6, 200, 35, 45),
+  ],
   step: 0,
 }
 
 export function restoreSession(saved: unknown): Session {
-  const { lines, step } = (saved ?? {}) as Partial<Session>
-  if (!Array.isArray(lines) || !lines.length) return example
+  const { blocks, lines, step } = (saved ?? {}) as Partial<
+    Session & { lines: (Line | null)[] }
+  >
+  // Sessions saved before sets existed are a plain list of lines.
+  const list = Array.isArray(lines)
+    ? lines.map((line) => ({
+        lines: [{ ...line, after: undefined } as Line],
+        after: line?.after,
+      }))
+    : blocks
+  if (!Array.isArray(list) || !list.length) return example
   return {
     step: steps.find((m) => m === step) ?? emptySession.step,
-    lines: lines.map((item: Partial<Line> | null) => {
-      const { reps = 0, run, target, rest, after } = item ?? {}
-      const goal = target === 'time' || target === 'distance' ? target : 'pace'
-      return {
-        reps: Number.isInteger(reps) && reps > 0 && reps < 100 ? reps : 1,
-        run: solve(goal, run ?? {}),
-        target: goal,
-        rest: positive(rest),
-        after: positive(after),
-      }
-    }),
+    blocks: list.map(restoreBlock),
   }
+}
+
+function restoreBlock(item: Partial<Block> | null): Block {
+  const { sets, lines, rest, after } = item ?? {}
+  return {
+    sets: count(sets),
+    lines:
+      Array.isArray(lines) && lines.length
+        ? lines.map(restoreLine)
+        : [emptyLine],
+    rest: positive(rest),
+    after: positive(after),
+  }
+}
+
+function restoreLine(item: Partial<Line> | null): Line {
+  const { reps, run, target, rest, after } = item ?? {}
+  const goal = target === 'time' || target === 'distance' ? target : 'pace'
+  return {
+    reps: count(reps),
+    run: solve(goal, run ?? {}),
+    target: goal,
+    rest: positive(rest),
+    after: positive(after),
+  }
+}
+
+function count(value: unknown) {
+  const whole = Number.isInteger(value) ? (value as number) : 1
+  return whole > 0 && whole < 100 ? whole : 1
+}
+
+// A duration as the model copied it: 3:30, or a speed such as 18 km/h.
+function readDuration(value: unknown) {
+  if (typeof value !== 'string') return
+  const text = value.trim()
+  const speed = /^([\d.,]+)\s*km\/h$/i.exec(text)
+  if (speed) {
+    const kmh = parseDecimal(speed[1])
+    return kmh && 3600 / kmh
+  }
+  // A bare number would mean minutes to parseClock, but 35 is a 35 s sprint.
+  return parseClock(
+    /^\d+([.,]\d+)?$/.test(text) ? text + 's' : text.replace(/\/km$/, '')
+  )
+}
+
+type Read = Partial<Record<string, unknown>> | null
+
+// The model only copies the text, so missing times and paces are worked out
+// here, and anything unusable is left empty.
+function readLine(read: Read): Line {
+  const { reps, distance, time, pace, rest, after } = read ?? {}
+  const run = {
+    distance: typeof distance === 'number' ? distance : undefined,
+    time: readDuration(time),
+    pace: readDuration(pace),
+  }
+  // No one runs a kilometre in 90 s: such a pace is the time of a sprint.
+  if (run.distance && !run.time && run.pace && run.pace < 90) {
+    run.time = run.pace
+    run.pace = undefined
+  }
+  let target: Measure = 'pace'
+  if (run.pace && !run.time) target = 'time'
+  if (run.pace && !run.distance) target = 'distance'
+  const line = restoreLine({
+    reps: count(reps),
+    run,
+    target,
+    rest: readDuration(rest),
+    after: readDuration(after),
+  })
+  // A single repetition can only be followed by a rest, not split by one.
+  if (line.reps > 1) return line
+  return { ...line, rest: undefined, after: line.after ?? line.rest }
+}
+
+function readBlock(read: Read): Block[] {
+  const lines = Array.isArray(read?.lines)
+    ? read.lines.map(readLine).filter(isFilled)
+    : []
+  if (!lines.length) return []
+  const sets = count(read?.sets)
+  const between = readDuration(read?.between)
+  if (sets === 1)
+    return lines.map(({ after, ...line }) => ({ sets, lines: [line], after }))
+
+  // R3' written once holds between the sets and before what follows them.
+  const { after = between, ...last } = lines[lines.length - 1]
+  const rest = between ?? after
+  // 10 × (400 m) is a plain line of 10 repetitions.
+  if (lines.length === 1 && last.reps === 1)
+    return [{ sets: 1, lines: [{ ...last, reps: sets, rest }], after }]
+  return [{ sets, lines: [...lines.slice(0, -1), last], rest, after }]
+}
+
+// Turn what /api/session read into blocks.
+export function readBlocks(read: unknown): Block[] {
+  if (!Array.isArray(read)) return []
+  const blocks = read.flatMap(readBlock)
+  // Nothing follows the last block, even when the text ends with R3'.
+  return blocks.map((block, index) =>
+    index < blocks.length - 1 ? block : { ...block, after: undefined }
+  )
 }
 
 // One digit is minutes (3 → 3:00), two digits are seconds (90 → 1:30).
@@ -65,10 +185,21 @@ export function parseRest(text: string) {
   return parseClock(/^\s*\d{2}\s*$/.test(text) ? text.trim() + 's' : text)
 }
 
+function parseCount(text: string) {
+  return /^\s*\d{1,2}\s*$/.test(text) ? Number(text) : 0
+}
+
+// A block with a single set is a plain line, so 1 is refused while typing.
+export function editBlock(block: Block, id: BlockField, text: string): Block {
+  if (id !== 'sets') return { ...block, [id]: parseRest(text) }
+  const sets = parseCount(text)
+  return sets > 1 ? { ...block, sets } : block
+}
+
 // Like the calculator, an edit starts from the line as it was on focus.
 export function editLine(line: Line, id: LineField, text: string): Line {
   if (id === 'reps') {
-    const reps = /^\s*\d{1,2}\s*$/.test(text) ? Number(text) : 0
+    const reps = parseCount(text)
     return reps ? { ...line, reps } : line
   }
   if (id === 'rest' || id === 'after') return { ...line, [id]: parseRest(text) }
@@ -118,16 +249,38 @@ export function isFilled({ run }: Line) {
   return !!(run.distance || run.time)
 }
 
-export function totals(lines: Line[]) {
+export function filledBlocks({ blocks }: Session): Block[] {
+  return blocks
+    .map((block) => ({ ...block, lines: block.lines.filter(isFilled) }))
+    .filter(({ lines }) => lines.length)
+}
+
+// Take a line out, given its place in the whole session.
+export function removeLine(blocks: Block[], index: number): Block[] {
+  let place = 0
+  return blocks
+    .map((block) => ({
+      ...block,
+      lines: block.lines.filter(() => place++ !== index),
+    }))
+    .filter(({ lines }) => lines.length)
+}
+
+export function totals(blocks: Block[]) {
   let time = 0
   let rest = 0
   let distance = 0
-  lines.forEach(({ reps, run, ...line }, index) => {
-    if (!run.time) return
-    time += reps * run.time
-    distance += reps * (run.distance ?? 0)
-    rest += (reps - 1) * (line.rest ?? 0)
-    if (index < lines.length - 1) rest += line.after ?? 0
+  blocks.forEach(({ sets, lines, ...block }, index) => {
+    if (!lines.some(({ run }) => run.time)) return
+    lines.forEach(({ reps, run, ...line }, place) => {
+      if (!run.time) return
+      time += sets * reps * run.time
+      distance += sets * reps * (run.distance ?? 0)
+      rest += sets * (reps - 1) * (line.rest ?? 0)
+      if (place < lines.length - 1) rest += sets * (line.after ?? 0)
+    })
+    rest += (sets - 1) * (block.rest ?? 0)
+    if (index < blocks.length - 1) rest += block.after ?? 0
   })
   return { time: time + rest, rest, distance }
 }
