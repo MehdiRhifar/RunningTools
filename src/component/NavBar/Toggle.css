@@ -19,7 +19,7 @@
   height: 21px;
   padding: 3px;
   border-radius: 20px;
-  background: #48484e;
+  background: #4a4a4a;
 }
 .toggle-slider::before {
   content: '';
@@ -30,7 +30,7 @@
   border-radius: 50%;
 }
 .toggle-input:checked + .toggle-slider { background: var(--run-accent); }
-.toggle-input:checked + .toggle-slider::before { transform: translateX(15px); background: #141416; }
+.toggle-input:checked + .toggle-slider::before { transform: translateX(15px); background: var(--run-page); }
 .toggle-input:focus-visible + .toggle-slider { outline: 2px solid white; outline-offset: 3px; }
 @media (max-width: 520px) {
   .toggle-container { font-size: 12px; gap: 6px; }
