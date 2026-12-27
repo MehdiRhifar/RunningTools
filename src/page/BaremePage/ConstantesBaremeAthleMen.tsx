@@ -8,7 +8,7 @@ export interface PerformanceData {
 }
 
 export const headerBareme = [
-  'Epreuves' ,'IA 40pt', 'IB 35pt', 'N1 30pt', 'N2 28pt', 'N3 26pt', 'N4 24pt',
+  'Épreuves', 'IA 40pt', 'IB 35pt', 'N1 30pt', 'N2 28pt', 'N3 26pt', 'N4 24pt',
   'IR1 21pt', 'IR2 20pt', 'IR3 19pt', 'IR4 18pt', 'R1 15pt', 'R2 14pt',
   'R3 13pt', 'R4 12pt', 'R5 11pt', '	R6 10pt', 'D1 8pt', 'D2 7pt',
   'D3 6pt', 'D4 5pt', 'D5 4pt', 'D6 3pt', 'D7 2pt'
