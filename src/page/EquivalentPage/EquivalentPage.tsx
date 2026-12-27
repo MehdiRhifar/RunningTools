@@ -1,169 +1,189 @@
 import { useState } from 'react'
-import { defaultTime, Time, timeToPace } from '../../interface/Time.tsx'
-import { TimeInput } from '../../component/TimeInput.tsx'
-import { getKeys } from '../../Utils/Utils.tsx'
-import {
-  defaultDistanceTime,
-  Distance,
-  DistanceInfo,
-  distancesInfo,
-} from '../../Utils/Constants.tsx'
-import { paceToString } from '../../interface/Pace.tsx'
+import { ChevronDownIcon } from '@heroicons/react/24/outline'
+import { useMilliseconds } from '../../contexts/MillisecondsContext.tsx'
 import { equivalentPurdyPoint, purdyPoints } from '../../Utils/PurdyPoints.tsx'
-import { NumberInput } from '../../component/NumberInput.tsx'
-import MainContainer from '../../component/MainContainer.tsx'
+import { totalMillisecondsToTime } from '../../Utils/Utils.tsx'
+import { timeToTotalMilliseconds } from '../../interface/Time.tsx'
+import {
+  clock,
+  paceLabel,
+  parseDecimal,
+  parseTime,
+  decimal,
+  solve,
+  RunProps,
+} from '../AllInOnePage/calculator.ts'
 
-export function EquivalentPage() {
-  const [purdyPoint, setPurdyPoint] = useState(0)
-  const [times, setTimes] = useState<Distance<Time>>(defaultDistanceTime)
-  const [custom, setCustom] = useState({
-    distance: 0,
-    time: defaultTime,
-  })
-  const [showInfo, setShowInfo] = useState(false)
+const events = [
+  [800, '800 m'],
+  [1500, '1 500 m'],
+  [3000, '3 000 m'],
+  [5000, '5 km'],
+  [10000, '10 km'],
+  [21097.5, 'Semi'],
+  [42195, 'Marathon'],
+] as const
 
-  const updateTimes = (
-    newPurdyPoint: number,
-    newDistance: number,
-    newTime: Time
-  ) => {
-    const updatedTimes: Record<keyof DistanceInfo, Time> = { ...times }
-    setPurdyPoint(newPurdyPoint)
+const validDistance = (m?: number) => m && m >= 40 && m <= 100000
 
-    getKeys(distancesInfo).forEach((key) => {
-      if (distancesInfo[key].distance == newDistance) {
-        updatedTimes[key] = newTime
-      } else {
-        updatedTimes[key] = equivalentPurdyPoint(
-          newPurdyPoint,
-          distancesInfo[key].distance
-        )
-      }
-    })
-    return updatedTimes
+export function EquivalentPage({ run, onChange }: RunProps) {
+  const { isMillisecondsMode: precise } = useMilliseconds()
+  const { distance, time } = run
+  const [custom, setCustom] = useState(() =>
+    distance && !events.some(([m]) => m === distance)
+      ? decimal(distance, 1)
+      : ''
+  )
+  const [draft, setDraft] = useState<{ id: string; text: string } | null>(null)
+  const customMetres = parseDecimal(custom)
+  const points =
+    distance && validDistance(distance) && time && time < 360000
+      ? purdyPoints(distance, totalMillisecondsToTime(time * 1000))
+      : undefined
+
+  function duration(metres: number) {
+    if (metres === distance) return time
+    if (points === undefined || !validDistance(metres)) return
+    const seconds =
+      timeToTotalMilliseconds(equivalentPurdyPoint(points, metres)) / 1000
+    return seconds > 0 && seconds < 359999.999 ? seconds : undefined
   }
 
-  const handleCustomDistanceChange = (newDistance: number) => {
-    setCustom({
-      distance: newDistance,
-      time: equivalentPurdyPoint(purdyPoint, newDistance),
-    })
-  }
-
-  const handleTimeChange = (distance: number, newTime: Time) => {
-    const newPurdyPoint = purdyPoints(distance, newTime)
-    setPurdyPoint(newPurdyPoint)
-    setTimes(updateTimes(newPurdyPoint, distance, newTime))
-
-    setCustom({
-      distance: custom.distance,
-      time: equivalentPurdyPoint(newPurdyPoint, custom.distance),
-    })
+  function row(metres: number, name: string, customRow = false) {
+    const seconds = duration(metres)
+    const active =
+      distance === metres &&
+      !!time &&
+      (!customRow || !events.some(([m]) => m === metres))
+    const invalid = draft?.id === name && draft.text !== '' && !seconds
+    return (
+      <tr key={name} className={active ? 'eq-reference' : undefined}>
+        <th scope="row">
+          {customRow ? (
+            <label className="eq-custom">
+              <input
+                aria-label="Autre distance en mètres"
+                placeholder="Autre"
+                inputMode="decimal"
+                maxLength={8}
+                value={custom}
+                onChange={(event) => {
+                  setCustom(event.target.value)
+                  setDraft(null)
+                }}
+              />
+              m
+            </label>
+          ) : (
+            name
+          )}
+        </th>
+        <td>
+          <input
+            type="text"
+            inputMode="decimal"
+            aria-label={'Temps sur ' + name}
+            maxLength={14}
+            placeholder="—"
+            disabled={!validDistance(metres)}
+            aria-invalid={invalid}
+            value={
+              draft?.id === name
+                ? draft.text
+                : seconds
+                ? clock(seconds, precise, 'split')
+                : ''
+            }
+            onFocus={(event) => event.currentTarget.select()}
+            onChange={(event) => {
+              const text = event.target.value
+              setDraft({ id: name, text })
+              onChange(
+                solve('pace', {
+                  distance: metres,
+                  time: parseTime(text, metres),
+                })
+              )
+            }}
+            onBlur={() => {
+              if (!invalid) setDraft(null)
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') event.currentTarget.blur()
+            }}
+          />
+        </td>
+        <td>{seconds ? paceLabel((seconds * 1000) / metres, precise) : '—'}</td>
+      </tr>
+    )
   }
 
   return (
-    <MainContainer maxWidth="550px">
-      <div className={'flex justify-between items-center'}>
-        <h2>Page equivalence de performance</h2>
-        <div className="relative">
-          <button
-            onClick={() => setShowInfo(!showInfo)}
-            aria-label="Informations sur le calcul"
-            className="flex h-6 w-6 items-center justify-center rounded-full border border-gray-400 text-sm font-bold text-gray-400 hover:border-white hover:text-white transition-colors cursor-pointer"
-          >
-            i
-          </button>
-          {showInfo && (
-            <>
-              <div
-                className="fixed inset-0 z-10"
-                onClick={() => setShowInfo(false)}
-              />
-              <div
-                className="absolute right-0 top-8 z-20 w-72 rounded-lg p-4 text-sm text-gray-100 shadow-xl border border-gray-600"
-                style={{ backgroundColor: 'var(--body-bg-color)' }}
-              >
-                <p className="font-bold mb-2 text-white">
-                  Calcul de l'équivalence
-                </p>
-                <p className="mb-2">
-                  L'équivalence est basée sur les{' '}
-                  <span className="font-semibold text-white">Points Purdy</span>
-                </p>
-                <p className="mb-2">
-                  Les autres méthodes de comparaison (par la vo2 max avec vdot
-                  par exemple) propose des chronos souvent trop ambitieux
-                  longues distances, ou simplement imprécis.
-                </p>
-                <p>
-                  la méthode{' '}
-                  <span className="font-semibold text-white">Points Purdy</span>{' '}
-                  montre des résultats plus équilibrés en se basant sur les records du monde de chaque distance. D'un
-                  point de vu scientifique, plusieurs articles utilise cette
-                  méthode comme base de références
-                  : <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4919094/">https://pmc.ncbi.nlm.nih.gov/articles/PMC4919094/</a>
-                </p>
-              </div>
-            </>
-          )}
-        </div>
-      </div>
-      <table className={'custom-table'}>
+    <main className="calculator">
+      <h1 className="sr-only">Équivalences</h1>
+      <p className="eq-help">Saisis un chrono pour estimer les autres.</p>
+      <table className="eq-table">
         <thead>
-          <tr className={'font-extrabold'}>
+          <tr>
             <th>Distance</th>
-            <th>Temps</th>
-            <th>Pace (min/km)</th>
+            <th>Chrono</th>
+            <th>Allure /km</th>
           </tr>
         </thead>
         <tbody>
-          {(Object.keys(times) as Array<keyof typeof times>).map((distance) => {
-            return (
-              <tr key={distance}>
-                <td>{distancesInfo[distance].name}</td>
-                <td>
-                  <TimeInput
-                    timeChanged={times[distance]}
-                    onTimeChange={(newValue) => {
-                      handleTimeChange(
-                        distancesInfo[distance].distance,
-                        newValue
-                      )
-                    }}
-                  />
-                </td>
-                <td>
-                  {paceToString(
-                    timeToPace(
-                      times[distance],
-                      distancesInfo[distance].distance
-                    )
-                  )}
-                </td>
-              </tr>
-            )
-          })}
-          <tr key={'custom'}>
-            <td>
-              <NumberInput
-                max={100_000}
-                postfix={' m'}
-                onNumberInput={handleCustomDistanceChange}
-              />
-            </td>
-            <td>
-              <TimeInput
-                timeChanged={custom.time}
-                onTimeChange={(newValue) => {
-                  handleTimeChange(custom.distance, newValue)
-                }}
-              />
-            </td>
-            <td>{paceToString(timeToPace(custom.time, custom.distance))}</td>
-          </tr>
+          {events.map(([m, name]) => row(m, name))}
+          {row(customMetres ?? 0, 'distance personnalisée', true)}
         </tbody>
       </table>
-    </MainContainer>
-    // </div>
+      <div className="calc-actions">
+        <p role="status">
+          {custom && !validDistance(customMetres)
+            ? 'Distance de 40 à 100 000 m.'
+            : draft?.text && !time
+            ? 'Vérifie le chrono, par exemple 2:35.'
+            : time && time >= 360000
+            ? 'Le chrono doit être inférieur à 100 h.'
+            : 'Estimations selon la méthode de Purdy.'}
+        </p>
+        {(time || custom || draft?.text) && (
+          <button
+            type="button"
+            onClick={() => {
+              onChange({})
+              setDraft(null)
+              setCustom('')
+            }}
+          >
+            Effacer
+          </button>
+        )}
+      </div>
+      <details className="eq-method">
+        <summary>
+          Comment c’est calculé ?
+          <ChevronDownIcon />
+        </summary>
+        <p>
+          L’équivalence repose sur les <strong>points Purdy</strong>, établis à
+          partir des records du monde de chaque distance.
+        </p>
+        <p>
+          Les autres méthodes, comme le VDOT basé sur la VO2 max, donnent
+          souvent des chronos trop ambitieux sur les longues distances, ou
+          simplement imprécis. Les points Purdy sont plus équilibrés.
+        </p>
+        <p>
+          Plusieurs articles scientifiques s’en servent comme référence,{' '}
+          <a
+            href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4919094/"
+            target="_blank"
+            rel="noreferrer"
+          >
+            dont celui-ci
+          </a>
+          .
+        </p>
+      </details>
+    </main>
   )
 }

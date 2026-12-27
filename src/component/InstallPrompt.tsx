@@ -98,10 +98,10 @@ export function InstallPrompt() {
         maxWidth: '500px',
         margin: '0 auto',
         padding: '0.8em 1em',
-        borderRadius: '10px',
-        background: '#232323',
+        borderRadius: '12px',
+        background: '#29292d',
         boxShadow: '0 1px 2px 2px rgba(0, 0, 0, 0.5)',
-        border: '1px solid #555',
+        border: '1px solid var(--run-line)',
         zIndex: 1100,
         display: 'flex',
         alignItems: 'center',
@@ -115,7 +115,15 @@ export function InstallPrompt() {
           : "Installer Running Tools sur l'écran d'accueil pour y accéder plus vite, même hors ligne."}
       </p>
       {!ios && (
-        <button type="button" onClick={install} style={{ whiteSpace: 'nowrap' }}>
+        <button
+          type="button"
+          onClick={install}
+          style={{
+            whiteSpace: 'nowrap',
+            color: 'var(--run-page)',
+            background: 'var(--run-accent)',
+          }}
+        >
           Installer
         </button>
       )}

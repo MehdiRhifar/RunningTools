@@ -1,252 +1,70 @@
-/* NavBar.css - Version Desktop-first */
+:root {
+  --run-accent: #ffac78;
+  --run-text: #f5f5f6;
+  --run-muted: #a6a7af;
+  --run-line: #343439;
+  --run-page: #141416;
+  --run-field: #222225;
+  --run-width: min(568px, 100% - 36px);
+}
 
-/* ===== STYLES DESKTOP (par défaut) ===== */
 .navbar-container {
-    border-radius: 10px;
-    display: flex;
-    background: #232323;
-    box-shadow: 0 1px 2px 2px rgba(0, 0, 0, 0.5);
-    z-index: 1000;
-    margin: 1em;
-    width: fit-content;
-    max-width: 100%;
+  z-index: 20;
+  flex: none;
+  width: var(--run-width);
+  margin: clamp(24px, 8vh, 92px) auto 0;
+  color: var(--run-text);
 }
-
-/* Header desktop - juste le logo, pas de burger */
-.navbar-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 1em 2em;
+.navbar-header, .navbar-logo, .navbar-primary {
+  display: flex;
+  align-items: center;
 }
-
+.navbar-header { gap: 20px; min-height: 44px; margin-bottom: 26px; }
+.navbar-logo {
+  gap: 8px;
+  font-size: 23px;
+  font-weight: 720;
+  font-style: italic;
+  letter-spacing: -1px;
+  color: inherit;
+  margin-right: auto;
+}
+.navbar-logo:hover { color: white; }
 .navbar-logo img {
-    height: 40px;
-    width: auto;
+  filter: brightness(0) saturate(100%) invert(75%) sepia(43%) saturate(1308%) hue-rotate(317deg) brightness(105%);
 }
-
-/* Burger caché sur desktop */
-.hamburger {
-    display: none;
+.navbar-primary {
+  background: #242426;
+  padding: 4px;
+  border-radius: 13px;
 }
-
-/* Menu horizontal sur desktop */
-.navbar-menu {
-    display: flex;
-    flex-direction: row;
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    width: 100%;
-    position: static;
-    background: transparent;
-    height: auto;
+.navbar-primary a {
+  flex: 1 1 auto;
+  text-align: center;
+  color: #bcbcc2;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 42px;
+  border-radius: 9px;
+  white-space: nowrap;
 }
-
-.navbar-item {
-    padding: 1.5em;
-    border-right: 1px solid #555;
-    border-bottom: none;
+.navbar-primary a:hover { color: white; }
+.navbar-primary a[aria-current] {
+  background: #414145;
+  box-shadow: 0 1px 5px #0003;
+  color: white;
 }
-
-.navbar-item:last-child {
-    border-right: none;
+.navbar-container :focus-visible { outline: 2px solid var(--run-accent); outline-offset: 2px; }
+@media (max-width: 620px), (max-height: 680px) {
+  .navbar-container { margin-top: 14px; }
+  .navbar-header { gap: 12px; margin-bottom: 14px; }
+  .navbar-logo { font-size: 20px; gap: 6px; }
+  .navbar-logo img { width: 26px; }
+  .navbar-primary a { font-size: clamp(12px, 3.5vw, 14px); line-height: 38px; }
 }
-
-.navbar-link {
-    color: #fff;
-    text-decoration: none;
-    font-size: 16px;
-    transition: color 0.3s;
-}
-
-.navbar-link.active {
-    color: #dd8f93;
-}
-
-@media (hover: hover) {
-    .navbar-item:hover .navbar-link {
-        color: #dd8f93;
-    }
-}
-
-
-/* Overlay jamais visible sur desktop */
-.navbar-overlay {
-    display: none;
-}
-
-/* ===== OVERRIDE MOBILE ===== */
-@media (max-width: 768px) {
-    /* Container mobile */
-    .navbar-container {
-        display: block; /* Reset du flex */
-        width: auto;
-    }
-
-    /* Header mobile avec logo et burger */
-    .navbar-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        padding: 1em 2em;
-    }
-
-    /* Burger : au-dessus du panneau pour rester cliquable (croix de fermeture) */
-    .hamburger {
-        position: relative;
-        z-index: 1002;
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        width: 30px;
-        height: 24px;
-        box-sizing: content-box;
-        background: transparent;
-        border: none;
-        cursor: pointer;
-        /* Zone tactile agrandie sans bouger le dessin */
-        padding: 12px;
-        margin: -12px;
-        -webkit-tap-highlight-color: transparent;
-    }
-
-    /* Pas d'anneau de focus après un tap ; contour discret seulement au clavier */
-    .hamburger:focus {
-        outline: none;
-    }
-
-    .hamburger:focus-visible {
-        outline: 2px solid #dd8f93;
-        border-radius: 8px;
-    }
-
-    .hamburger span {
-        display: block;
-        height: 3px;
-        width: 100%;
-        background: #fff;
-        border-radius: 3px;
-        transition: transform 0.3s ease, opacity 0.2s ease;
-    }
-
-    /* Centres des barres à 1.5px / 12px / 22.5px : décalage de 10.5px pour former la croix */
-    .hamburger.active span:first-child {
-        transform: translateY(10.5px) rotate(45deg);
-    }
-
-    .hamburger.active span:nth-child(2) {
-        opacity: 0;
-    }
-
-    .hamburger.active span:nth-child(3) {
-        transform: translateY(-10.5px) rotate(-45deg);
-    }
-
-    /* Panneau latéral, masqué (et non focusable) tant qu'il est fermé */
-    .navbar-menu {
-        position: fixed;
-        top: 0;
-        right: 0;
-        width: min(80vw, 300px);
-        height: 100vh;
-        height: 100dvh; /* Évite le débordement sous la barre d'adresse mobile */
-        background: #232323;
-        box-shadow: -4px 0 16px rgba(0, 0, 0, 0.5);
-        flex-direction: column;
-        padding: 80px 0 20px;
-        transform: translateX(100%);
-        visibility: hidden;
-        transition: transform 0.3s ease, visibility 0s linear 0.3s;
-        z-index: 1000;
-        overflow-y: auto;
-        overflow-x: hidden;
-        overscroll-behavior: contain;
-    }
-
-    .navbar-menu.active {
-        transform: translateX(0);
-        visibility: visible;
-        transition: transform 0.3s ease, visibility 0s;
-    }
-
-    /* Items mobile */
-    .navbar-item {
-        border-right: none;
-        border-bottom: 1px solid #555;
-        padding: 0;
-        width: 100%;
-    }
-
-    .navbar-item:last-child {
-        border-bottom: none;
-    }
-
-    /* Lien sur toute la ligne : grande zone tactile */
-    .navbar-link {
-        display: block;
-        padding: 1.2em 2em;
-    }
-
-    .navbar-link.active {
-        background: rgba(221, 143, 147, 0.12);
-        box-shadow: inset 4px 0 0 #dd8f93;
-    }
-
-    .navbar-toggle {
-        padding: 1.2em 2em;
-    }
-
-    /* Overlay : toujours dans le DOM, fondu à l'ouverture */
-    .navbar-overlay {
-        display: block;
-        position: fixed;
-        inset: 0;
-        background: rgba(0, 0, 0, 0.5);
-        opacity: 0;
-        pointer-events: none;
-        transition: opacity 0.3s ease;
-        z-index: 999;
-    }
-
-    .navbar-overlay.active {
-        opacity: 1;
-        pointer-events: auto;
-    }
-}
-
-/* ===== ANIMATIONS MOBILES ===== */
-@media (max-width: 768px) {
-    .navbar-menu.active .navbar-item {
-        animation: slideInFromRight 0.3s ease-out both;
-    }
-
-    .navbar-menu.active .navbar-item:nth-child(1) { animation-delay: 0.05s; }
-    .navbar-menu.active .navbar-item:nth-child(2) { animation-delay: 0.1s; }
-    .navbar-menu.active .navbar-item:nth-child(3) { animation-delay: 0.15s; }
-    .navbar-menu.active .navbar-item:nth-child(4) { animation-delay: 0.2s; }
-    .navbar-menu.active .navbar-item:nth-child(5) { animation-delay: 0.25s; }
-}
-
-@keyframes slideInFromRight {
-    from {
-        opacity: 0;
-        transform: translateX(20px);
-    }
-    to {
-        opacity: 1;
-        transform: translateX(0);
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .navbar-menu,
-    .navbar-overlay,
-    .hamburger span {
-        transition: none;
-    }
-
-    .navbar-menu.active .navbar-item {
-        animation: none;
-    }
+@media (max-width: 370px) {
+  :root { --run-width: calc(100% - 24px); }
+  .navbar-header { gap: 5px; }
+  .navbar-logo { font-size: 17px; }
+  .navbar-logo img { width: 23px; }
 }
