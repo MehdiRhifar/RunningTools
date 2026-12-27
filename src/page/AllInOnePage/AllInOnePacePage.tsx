@@ -231,39 +231,45 @@ export function AllInOnePacePage({ calculation, onChange }: CalculatorProps) {
   return (
     <main className="calculator">
       <h1 className="sr-only">Calculateur de temps, d’allure et de distance</h1>
-      {field('distance')}
-      <div className="calc-presets" role="group" aria-label="Distances rapides">
-        {presets.map((m) => (
-          <button
-            key={m}
-            type="button"
-            aria-pressed={distance === m}
-            onClick={() => chooseDistance(m)}
-          >
-            {presetLabel(m)}
-          </button>
-        ))}
-        <label className="calc-more">
-          Autres <ChevronDownIcon />
-          <select
-            aria-label="Autres distances"
-            value=""
-            onChange={(event) => chooseDistance(Number(event.target.value))}
-          >
-            <option value="" disabled>
-              Autres distances
-            </option>
-            {otherDistances.map((m) => (
-              <option value={m} key={m}>
-                {presetLabel(m)}
+      <div className="calc-panel">
+        {field('distance')}
+        <div
+          className="calc-presets"
+          role="group"
+          aria-label="Distances rapides"
+        >
+          {presets.map((m) => (
+            <button
+              key={m}
+              type="button"
+              aria-pressed={distance === m}
+              onClick={() => chooseDistance(m)}
+            >
+              {presetLabel(m)}
+            </button>
+          ))}
+          <label className="calc-more">
+            Autres <ChevronDownIcon />
+            <select
+              aria-label="Autres distances"
+              value=""
+              onChange={(event) => chooseDistance(Number(event.target.value))}
+            >
+              <option value="" disabled>
+                Autres distances
               </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <div className="calc-pair">
-        {field('time')}
-        {field(rate)}
+              {otherDistances.map((m) => (
+                <option value={m} key={m}>
+                  {presetLabel(m)}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div className={precise ? 'calc-pair calc-precise' : 'calc-pair'}>
+          {field('time')}
+          {field(rate)}
+        </div>
       </div>
       <div className={complete ? 'sr-only' : 'calc-help'} role="status">
         {help()}
