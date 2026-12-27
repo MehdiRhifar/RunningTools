@@ -28,6 +28,16 @@ const {
   defaultPassage,
   defaultStep,
 } = await vite.ssrLoadModule('/src/page/AllInOnePage/calculator.ts')
+const {
+  editLine,
+  emptySession,
+  lineTime,
+  parseRest,
+  restoreSession,
+  splits,
+  timeLabel,
+  totals,
+} = await vite.ssrLoadModule('/src/page/SessionPage/session.ts')
 
 const example = solve('pace', { distance: 800, time: 155 })
 const empty = { run: {}, target: 'pace' }
@@ -373,5 +383,164 @@ test('des données enregistrées abîmées ne donnent jamais un faux résultat',
     assert.equal(run.time, 155)
     assert.equal(run.distance, undefined)
     assert.equal(run.pace, undefined)
+  }
+})
+
+const type = (line, fields) =>
+  Object.entries(fields).reduce((l, [id, text]) => editLine(l, id, text), line)
+const blank = emptySession.lines[0]
+const marks = (line, step) =>
+  splits(line, step).map(({ mark, time }) => mark + ' ' + time)
+
+test('séance : une ligne saisie au pavé numérique donne ses passages', () => {
+  const line = type(blank, {
+    reps: '3',
+    distance: '1000',
+    time: '330',
+    rest: '130',
+    after: '3',
+  })
+  assert.equal(line.reps, 3)
+  assert.equal(line.run.pace, 210)
+  assert.deepEqual([line.rest, line.after], [90, 180])
+  assert.deepEqual(marks(line, 200), [
+    '200 0:42',
+    '400 1:24',
+    '600 2:06',
+    '800 2:48',
+  ])
+  assert.deepEqual(marks(line, 400), ['200 0:42', '400 1:24', '800 2:48'])
+})
+
+test('séance : l’allure saisie donne le temps, et reste si la distance change', () => {
+  let line = type(blank, { distance: '400', pace: '310' })
+  assert.equal(line.target, 'time')
+  assert.equal(lineTime(line), '1:16')
+  line = editLine(line, 'distance', '600')
+  assert.equal(line.run.pace, 190)
+  assert.equal(lineTime(line), '1:54')
+})
+
+test('séance : deux chiffres sont des secondes si des minutes seraient absurdes', () => {
+  for (const [distance, text, expected] of [
+    ['200', '35', 35],
+    ['200', '35,5', 35.5],
+    ['400', '80', 80],
+    ['600', '90', 90],
+    ['1000', '3', 180],
+    ['3000', '10', 600],
+    ['5000', '20', 1200],
+    ['600', '1:58', 118],
+  ])
+    assert.equal(
+      type(blank, { distance, time: text }).run.time,
+      expected,
+      text + ' sur ' + distance
+    )
+  for (const [text, expected] of [
+    ['1', 60],
+    ['45', 45],
+    ['90', 90],
+    ['130', 90],
+    ['1:30', 90],
+    ['1\'30"', 90],
+    ['', undefined],
+    ['0', undefined],
+    ['abc', undefined],
+  ])
+    assert.equal(parseRest(text), expected, text)
+})
+
+test('séance : une répétition invalide ou vide garde le nombre précédent', () => {
+  const line = editLine(blank, 'reps', '6')
+  for (const text of ['', '0', 'x', '-2', '100'])
+    assert.equal(editLine(line, 'reps', text).reps, 6)
+})
+
+test('séance : les dixièmes n’apparaissent que s’ils comptent', () => {
+  assert.equal(timeLabel(17.5, true), '0:17,5')
+  assert.equal(timeLabel(17.5), '0:18')
+  assert.equal(timeLabel(42, true), '0:42')
+  assert.equal(timeLabel(59.96, true), '1:00')
+  assert.equal(timeLabel(3725.4, true), '1:02:05')
+  assert.deepEqual(marks(type(blank, { distance: '200', time: '35' }), 200), [
+    '100 0:17,5',
+  ])
+  assert.equal(
+    lineTime(type(blank, { distance: '600', time: '1:58,5' })),
+    '1:58,5'
+  )
+  assert.equal(lineTime(type(blank, { distance: '600', pace: '317' })), '1:58')
+})
+
+test('séance : le réglage des passages est respecté sur chaque ligne', () => {
+  const at = (distance, step) =>
+    splits(type(blank, { distance, pace: '400' }), step).map(({ mark }) => mark)
+  for (const distance of [600, 1000, 1500, 3000, 5000])
+    for (const step of [100, 200, 400]) {
+      const count = Math.ceil(distance / step) - 1
+      const expected = Array.from({ length: count }, (_, i) => (i + 1) * step)
+      if (step === 400) expected.unshift(200)
+      assert.deepEqual(at(String(distance), step), expected)
+    }
+  assert.deepEqual(at('400', 100), [100, 200, 300])
+  assert.deepEqual(at('400', 400), [200])
+  assert.deepEqual(at('300', 400), [200])
+  assert.deepEqual(at('200', 400), [100])
+  assert.deepEqual(at('100', 100), [])
+  assert.deepEqual(at('10000', 100), at('10000', 0))
+})
+
+test('séance : les passages automatiques s’adaptent à chaque ligne', () => {
+  assert.equal(restoreSession(null).step, 0)
+  const at = (distance, step = 0) =>
+    splits(type(blank, { distance, pace: '400' }), step).map(({ mark }) => mark)
+  for (const distance of ['201', '300', '800', '3000', '10000', '42195'])
+    for (const step of [0, 100, 200, 400])
+      assert.ok(at(distance, step).includes(200), distance + ' ' + step)
+  assert.deepEqual(at('200'), [100])
+  assert.deepEqual(at('400'), [100, 200, 300])
+  assert.deepEqual(at('1000'), [200, 400, 600, 800])
+  assert.deepEqual(at('3000'), [200, 400, 800, 1200, 1600, 2000, 2400, 2800])
+  assert.deepEqual(at('5000'), [200, 1000, 2000, 3000, 4000])
+  for (let distance = 110; distance < 50000; distance += 90) {
+    const { length } = at(String(distance))
+    assert.ok(length > 0 && length <= 15, distance + ' ' + length)
+  }
+})
+
+test('séance : la durée compte les récups entre répétitions et entre lignes', () => {
+  const { lines } = restoreSession(null)
+  assert.deepEqual(totals(lines), { time: 2089, rest: 945, distance: 5800 })
+  const single = type(blank, { distance: '400', time: '76', after: '3' })
+  assert.deepEqual(totals([single]), { time: 76, rest: 0, distance: 400 })
+  assert.deepEqual(totals([blank]), { time: 0, rest: 0, distance: 0 })
+})
+
+test('séance : retrouvée à l’identique, et sans planter si elle est abîmée', () => {
+  const reopen = (value) => restoreSession(JSON.parse(JSON.stringify(value)))
+  const session = restoreSession(null)
+  assert.deepEqual(reopen(session), session)
+  assert.equal(reopen(emptySession).lines.length, 1)
+  assert.equal(reopen(emptySession).lines[0].run.distance, undefined)
+  for (const saved of [5, 'x', [], {}, { lines: [] }, { lines: 'x' }])
+    assert.deepEqual(restoreSession(saved), session)
+  const damaged = restoreSession({
+    step: 7,
+    lines: [
+      null,
+      3,
+      { reps: 'x', run: { distance: '800', time: -1 }, rest: {} },
+    ],
+  })
+  assert.equal(damaged.step, 0)
+  for (const { reps, run, rest } of damaged.lines) {
+    assert.equal(reps, 1)
+    assert.deepEqual(run, {
+      distance: undefined,
+      time: undefined,
+      pace: undefined,
+    })
+    assert.equal(rest, undefined)
   }
 })

@@ -1,0 +1,102 @@
+.session-line {
+  padding: 8px 14px 12px;
+  background: var(--run-field);
+  border-radius: var(--radius);
+}
+.session-selected { box-shadow: inset 2px 0 var(--accent); }
+.session-effort, .session-detail, .session-pause {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #c8c8c8;
+}
+.session-effort { font-size: 19px; }
+.session-effort small { margin-left: auto; font-size: 15px; }
+.session-detail, .session-pause { font-size: 15px; }
+.session-detail { margin-top: 5px; }
+.session-detail span:nth-of-type(2) { margin-left: auto; }
+.session-pause { justify-content: center; min-height: 36px; padding-bottom: 2px; }
+.calculator.session input {
+  flex: none;
+  width: 60px;
+  height: 32px;
+  color: var(--run-text);
+  font-size: 18px;
+  font-weight: 500;
+  text-align: center;
+  border-bottom: 1px solid #505050;
+  border-radius: 0;
+}
+.calculator.session input:focus { border-color: var(--accent); box-shadow: 0 1px var(--accent); }
+.calculator.session input[aria-invalid=true] { border-color: #ff887e; box-shadow: 0 1px #ff887e; }
+.calculator.session .session-effort input { height: 42px; font-size: 26px; }
+.calculator.session .session-reps { width: 38px; }
+.calculator.session .session-distance { flex: 0 1 84px; }
+.calculator.session .session-time { width: 88px; }
+.calculator.session .session-pace { width: 66px; }
+.calculator.session .session-line input.session-small { font-size: 17px; }
+.calculator.session .session-computed { color: var(--accent); font-weight: 600; }
+
+.session-splits {
+  display: grid;
+  gap: 1px 4px;
+  margin-top: 6px;
+  font-size: 18px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.session-splits small { color: var(--muted); font-size: 13px; font-weight: 400; }
+
+.session-actions, .session-steps {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  font-size: 14px;
+}
+.session-actions { justify-content: space-between; margin-top: 4px; color: var(--muted); }
+.session button { min-height: 44px; }
+.calculator .session-add { display: flex; align-items: center; gap: 6px; color: var(--accent); }
+.session-steps { margin-bottom: 14px; color: #c8c8c8; border-top: 1px solid var(--line); }
+.session-steps span { margin-right: auto; }
+.calculator .session-steps button { padding: 0 9px; border-radius: 4px; }
+.calculator .session-steps button:last-child { margin-right: -9px; }
+.calculator .session-steps button[aria-pressed=true] { color: var(--accent); font-weight: 600; }
+.session-open {
+  display: block;
+  color: var(--run-text);
+  font-weight: 600;
+  line-height: 46px;
+  text-align: center;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+}
+.session-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.calculator .session-clear { display: block; margin: 6px auto 0; padding: 0 16px; color: var(--muted); font-size: 14px; }
+
+/* The sheet: everything has to fit in one phone screenshot. */
+.calculator.session-sheet { margin-top: 0; padding-bottom: 16px; }
+.session-sheet .session-line { margin-bottom: 5px; padding: 7px 14px 9px; }
+.session-sheet header, .session-sheet .session-line p {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.session-sheet h2 { margin: 0; white-space: nowrap; font-size: 23px; font-weight: 600; line-height: 1.4; }
+.session-sheet strong { color: var(--accent); font-size: 30px; font-weight: 600; line-height: 1.2; }
+.session-sheet .session-line p { color: #c8c8c8; font-size: 15px; line-height: 1.4; }
+.session-sheet .session-splits { margin-top: 4px; line-height: 1.4; }
+.session-sheet .session-pause { min-height: 24px; padding-bottom: 5px; }
+.session-total { padding-top: 4px; color: var(--muted); font-size: 13px; text-align: center; }
+body:has(.session-sheet) .install-prompt { display: none !important; }
+
+@media (hover: hover) {
+  .session-open:hover { color: white; background: #ffffff0b; }
+  .session button:hover { color: var(--accent); }
+}
+@media (max-width: 370px) {
+  .session-line, .session-sheet .session-line { padding-inline: 10px; }
+  .session-effort { gap: 5px; }
+  .calculator.session .session-effort input { font-size: 23px; }
+  .calculator.session .session-reps { width: 32px; }
+  .calculator.session .session-time { width: 78px; }
+}

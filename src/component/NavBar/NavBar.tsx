@@ -8,6 +8,8 @@ export function NavBar() {
   const { pathname } = useLocation()
   // Other pages never show hundredths, so the switch would do nothing there.
   const hasHundredths = pathname === '/' || pathname === '/equivalent'
+  // The session sheet is meant for a screenshot: no tabs.
+  const isSheet = pathname === '/seance/fiche'
 
   return (
     <nav className="navbar-container" aria-label="Navigation principale">
@@ -28,12 +30,20 @@ export function NavBar() {
             Centièmes
           </label>
         )}
+        {isSheet && (
+          <Link className="navbar-back" to="/seance" replace>
+            Modifier
+          </Link>
+        )}
       </div>
-      <div className="navbar-primary">
-        <NavLink to="/">Calculateur</NavLink>
-        <NavLink to="/equivalent">Équivalences</NavLink>
-        <NavLink to="/bareme">Barème</NavLink>
-      </div>
+      {!isSheet && (
+        <div className="navbar-primary">
+          <NavLink to="/">Calculateur</NavLink>
+          <NavLink to="/seance">Séance</NavLink>
+          <NavLink to="/equivalent">Équivalences</NavLink>
+          <NavLink to="/bareme">Barème</NavLink>
+        </div>
+      )}
     </nav>
   )
 }

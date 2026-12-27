@@ -6,7 +6,7 @@ export type Run = Partial<Record<Measure, number>>
 export type RunProps = { run: Run; onChange: (run: Run) => void }
 export type Calculation = { run: Run; target: Measure }
 
-function positive(n?: number) {
+export function positive(n?: number) {
   return n && n > 0 && Number.isFinite(n) ? n : undefined
 }
 

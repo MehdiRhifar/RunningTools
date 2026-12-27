@@ -51,6 +51,8 @@
   border-color: var(--run-accent);
   color: var(--run-text);
 }
+.navbar-back { color: var(--run-muted); font-size: 14px; line-height: 44px; }
+.navbar-back:hover { color: white; }
 .navbar-container :focus-visible { outline: 2px solid var(--run-accent); outline-offset: 2px; }
 @media (max-width: 620px), (max-height: 680px) {
   .navbar-container { margin-top: 14px; }
@@ -58,11 +60,13 @@
   .navbar-logo { font-size: 20px; gap: 6px; }
   .navbar-logo img { width: 26px; }
   .navbar-primary a { font-size: 14px; line-height: 42px; }
-  .navbar-primary { gap: 24px; }
+  .navbar-primary { gap: 20px; }
 }
 @media (max-width: 370px) {
   :root { --run-width: calc(100% - 24px); }
   .navbar-header { gap: 5px; }
   .navbar-logo { font-size: 17px; }
   .navbar-logo img { width: 23px; }
+  .navbar-primary { gap: 14px; }
+  .navbar-primary a { font-size: 13px; }
 }
