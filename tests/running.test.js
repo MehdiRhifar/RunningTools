@@ -35,6 +35,7 @@ const {
   emptyLine,
   emptySession,
   lineDistance,
+  lineSummary,
   lineTime,
   namedPaces,
   parseRest,
@@ -505,17 +506,45 @@ test('séance : les passages automatiques s’adaptent à chaque ligne', () => {
   const at = (distance, step = 0) =>
     splits(type(blank, { distance, pace: '400' }), step).map(({ mark }) => mark)
   for (const distance of ['201', '300', '800', '3000', '10000', '42195'])
-    for (const step of [0, 100, 200, 400])
+    for (const step of [100, 200, 400])
       assert.ok(at(distance, step).includes(200), distance + ' ' + step)
+  // Only the first half, enough to settle the pace.
+  assert.deepEqual(at('150'), [100])
   assert.deepEqual(at('200'), [100])
-  assert.deepEqual(at('400'), [100, 200, 300])
-  assert.deepEqual(at('1000'), [200, 400, 600, 800])
-  assert.deepEqual(at('3000'), [200, 400, 800, 1200, 1600, 2000, 2400, 2800])
-  assert.deepEqual(at('5000'), [200, 1000, 2000, 3000, 4000])
+  assert.deepEqual(at('300'), [100])
+  assert.deepEqual(at('400'), [100, 200])
+  assert.deepEqual(at('600'), [200])
+  assert.deepEqual(at('1000'), [200, 400])
+  assert.deepEqual(at('2000'), [200, 400, 800])
+  assert.deepEqual(at('3000'), [200, 400, 800, 1200])
+  assert.deepEqual(at('5000'), [200, 1000, 2000])
   for (let distance = 110; distance < 50000; distance += 90) {
     const { length } = at(String(distance))
     assert.ok(length > 0 && length <= 15, distance + ' ' + length)
   }
+})
+
+test('séance : une ligne se résume au chrono, ou à l’allure si elle est au temps', () => {
+  const summary = (fields) => {
+    const { title, figure, detail } = lineSummary(type(blank, fields))
+    return [title, figure, detail]
+  }
+  assert.deepEqual(summary({ reps: '3', distance: '1000', time: '330' }), [
+    '3 × 1000 m',
+    '3:30',
+    '3′30″ /km',
+  ])
+  assert.deepEqual(summary({ distance: '400', pace: '310' }), [
+    '400 m',
+    '1:16',
+    '3′10″ /km',
+  ])
+  assert.deepEqual(summary({ reps: '6', time: '3:00', pace: '4:36' }), [
+    '6 × 3:00',
+    '4′36″ /km',
+    'env. 650 m',
+  ])
+  assert.equal(summary({ reps: '2', distance: '300' })[0], '2 × 300 m')
 })
 
 test('séance : la durée compte les récups entre répétitions et entre lignes', () => {

@@ -9,6 +9,7 @@ import {
 import { paceLabel, setPace } from '../AllInOnePage/calculator.ts'
 import { PaceOptions } from '../ProfilePage/PaceOptions.tsx'
 import { Paces, Reference } from '../ProfilePage/paces.ts'
+import { LineSummary } from './LineSummary.tsx'
 import { PasteSession } from './PasteSession.tsx'
 import { SessionField } from './SessionField.tsx'
 import { Splits } from './Splits.tsx'
@@ -78,6 +79,8 @@ export function SessionPage({
   // unfinished text, that belonged to it.
   const [version, setVersion] = useState(0)
   const [clears, setClears] = useState(0)
+  // The line being edited: the others are only there to be read.
+  const [open, setOpen] = useState<number | null>(null)
   const list = useRef<HTMLDivElement>(null)
   const lines = blocks.flatMap((block) => block.lines)
   const hasPaces = Object.values(paces).some(Boolean)
@@ -113,6 +116,7 @@ export function SessionPage({
   function replace(updated: Session) {
     onChange(updated)
     setVersion(version + 1)
+    setOpen(null)
   }
 
   let number = 0
@@ -138,6 +142,9 @@ export function SessionPage({
       const position = number++
       const { distance, time, pace } = line.run
       const solved = !!(distance && time && pace)
+      const editing = position === open
+      // An unfinished line keeps its fields, to show what is missing.
+      const editable = editing || !solved
       const changeLine = (updated: Line) =>
         change({
           ...block,
@@ -156,47 +163,60 @@ export function SessionPage({
       )
       return (
         <div key={place} role="group" aria-label={'Ligne ' + (position + 1)}>
-          <div className="session-line">
-            <div className="session-effort">
-              {field('reps')}
-              <span>×</span>
-              {field('distance')}
-              <span>m</span>
-              <small>en</small>
-              {field('time')}
-            </div>
-            <div className="session-detail">
-              {field('pace')}
-              {hasPaces ? (
-                <label className="session-reference">
-                  /km
-                  <ChevronDownIcon aria-hidden="true" />
-                  <select
-                    aria-label={'Mes allures, ligne ' + (position + 1)}
-                    value=""
-                    onChange={(event) => {
-                      const pace = paces[event.target.value as Reference]
-                      if (pace) changeLine(setPace(line, pace))
-                    }}
-                  >
-                    <option value="" disabled>
-                      Mes allures
-                    </option>
-                    <PaceOptions paces={paces} />
-                  </select>
-                </label>
-              ) : (
-                <span>/km</span>
-              )}
-              {line.reps > 1 && (
-                <>
-                  <span className="session-end">récup</span>
-                  {field('rest')}
-                </>
-              )}
-            </div>
+          <div
+            className={'session-line' + (editing ? ' session-editing' : '')}
+            onFocus={editable ? () => setOpen(position) : undefined}
+          >
+            {editable ? (
+              <>
+                <div className="session-effort">
+                  {field('reps')}
+                  <span>×</span>
+                  {field('distance')}
+                  <span>m</span>
+                  <small>en</small>
+                  {field('time')}
+                </div>
+                <div className="session-detail">
+                  {field('pace')}
+                  {hasPaces ? (
+                    <label className="session-reference">
+                      /km
+                      <ChevronDownIcon aria-hidden="true" />
+                      <select
+                        aria-label={'Mes allures, ligne ' + (position + 1)}
+                        value=""
+                        onChange={(event) => {
+                          const pace = paces[event.target.value as Reference]
+                          if (pace) changeLine(setPace(line, pace))
+                        }}
+                      >
+                        <option value="" disabled>
+                          Mes allures
+                        </option>
+                        <PaceOptions paces={paces} />
+                      </select>
+                    </label>
+                  ) : (
+                    <span>/km</span>
+                  )}
+                  {line.reps > 1 && (
+                    <>
+                      <span className="session-end">récup</span>
+                      {field('rest')}
+                    </>
+                  )}
+                </div>
+              </>
+            ) : (
+              <LineSummary
+                line={line}
+                number={position + 1}
+                onOpen={() => setOpen(position)}
+              />
+            )}
             <Splits line={line} step={step} />
-            {lines.length > 1 && (
+            {editable && lines.length > 1 && (
               <button
                 type="button"
                 className="session-remove"
@@ -264,7 +284,14 @@ export function SessionPage({
   }
 
   return (
-    <main className="calculator session">
+    <main
+      className="calculator session"
+      onClick={({ target }) => {
+        // A tap beside the lines closes the open one.
+        if (!(target as Element).closest('.session-line, button, input'))
+          setOpen(null)
+      }}
+    >
       <h1 className="sr-only">Séance</h1>
       <PasteSession
         key={'text' + clears}

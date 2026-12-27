@@ -11,6 +11,7 @@ import {
   positive,
   solve,
   decimal,
+  paceLabel,
 } from '../AllInOnePage/calculator.ts'
 import { Named, namedPace, Paces } from '../ProfilePage/paces.ts'
 
@@ -269,18 +270,35 @@ export function lineDistance(line: Line) {
   return decimal(Math.round(distance / nearest) * nearest)
 }
 
+// A line in words: 3 × 1000 m, the figure to hold, then what completes it. That
+// figure is the time of a distance, or the pace of a line run by the clock.
+export function lineSummary(line: Line) {
+  const { distance, pace } = line.run
+  const time = lineTime(line)
+  const speed = pace && paceLabel(pace, false) + ' /km'
+  const metres = distance && lineDistance(line) + ' m'
+  const timed = isTimed(line)
+  const effort = timed || !metres ? time : metres
+  return {
+    title: line.reps > 1 ? line.reps + ' × ' + effort : effort,
+    figure: distance && (timed ? speed : time),
+    detail: pace && (timed ? 'env. ' + metres : speed),
+  }
+}
+
 // Intermediate times, without the finish. An endless list falls back to the
-// automatic step.
+// automatic step. That one stops halfway: by then the pace is settled.
 export function splits(line: Line, step: number) {
   const { distance, pace } = line.run
   if (!distance || !pace || distance <= 100) return []
-  const every =
-    step && distance / step <= maxSplits + 1 ? step : defaultStep(distance)
+  const chosen = step && distance / step <= maxSplits + 1
+  const every = chosen ? step : defaultStep(distance)
+  const last = chosen ? distance : Math.max(100, distance / 2)
   const marks = passages(distance, every, maxSplits + 1).filter(
-    (mark) => mark < distance
+    (mark) => mark < distance && mark <= last
   )
   // Runners check their pace early on, so 200 m is there whatever the step.
-  if (distance > 200 && !marks.includes(200)) marks.unshift(200)
+  if (distance > 200 && last >= 200 && !marks.includes(200)) marks.unshift(200)
   if (!marks.length && !isTimed(line)) marks.push(distance / 2)
   return marks.map((mark) => ({
     mark,
