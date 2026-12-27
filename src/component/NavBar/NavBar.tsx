@@ -44,9 +44,9 @@ export function NavBar() {
       {!isSheet && (
         <div className="navbar-primary">
           <NavLink to="/">Calculateur</NavLink>
-          <NavLink to="/seance">Séance</NavLink>
           <NavLink to="/equivalent">Équivalences</NavLink>
           <NavLink to="/bareme">Barème</NavLink>
+          <NavLink to="/seance">Séance</NavLink>
         </div>
       )}
     </nav>
