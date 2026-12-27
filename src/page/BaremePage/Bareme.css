@@ -1,80 +1,101 @@
-/* Pour améliorer la barre de défilement */
-::-webkit-scrollbar {
-    height: 10px; /* Épaisseur de la barre horizontale */
-    background-color: #1a1a1a; /* Couleur de fond */
+/* The table fills the rest of the screen and scrolls inside its own frame. */
+.calculator.bareme {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 18px;
 }
-
-::-webkit-scrollbar-thumb {
-    background-color: #444; /* Couleur de la barre */
-    border-radius: 5px; /* Arrondi */
+.bareme-tools { flex: none; width: var(--run-width); margin: 0 auto; }
+.bareme-filters { display: flex; gap: 10px; margin-bottom: 8px; }
+.calculator .bareme-filters input {
+  flex: 1;
+  height: 48px;
+  padding: 0 16px;
+  font-size: 16px;
+  background: var(--run-field);
+  border: 1px solid transparent;
+  border-radius: 12px;
 }
-
-::-webkit-scrollbar-thumb:hover {
-    background-color: #666; /* Couleur en survol */
+.calculator .bareme-filters input:focus { border-color: var(--accent); }
+.bareme-switch {
+  flex: none;
+  display: flex;
+  padding: 4px;
+  background: var(--run-field);
+  border-radius: 12px;
 }
-
-.search_div {
-    display: inline-block;
-    text-align: center;
+.calculator .bareme-switch button {
+  padding: 0 14px;
+  font-size: 14px;
+  color: #bcbcc2;
+  border-radius: 8px;
 }
-
-.table_container {
-    overflow: auto;
-    border: 5px solid #ccc;
-    margin: 0 2rem 2rem 2rem;
+.calculator .bareme-switch button[aria-pressed=true] { background: #414145; color: white; }
+.calculator .bareme-tools details { border-top: none; }
+.bareme-events { display: flex; flex-wrap: wrap; gap: 8px; max-height: 232px; overflow-y: auto; padding: 3px; }
+.bareme-events label { position: relative; cursor: pointer; font-size: 14px; }
+.calculator .bareme-events input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.bareme-events span {
+  display: block;
+  padding: 8px 12px;
+  border-radius: 9px;
+  background: var(--run-field);
 }
+.bareme-events input:checked + span { background: #ffac7826; color: var(--accent); }
+.bareme-events input:focus-visible + span { outline: 2px solid var(--accent); }
+.calculator .bareme-reset { color: var(--accent); font-size: 14px; min-height: 44px; }
 
-.table_bareme {
-    margin: 0;
-    padding: 0;
-    width: 100%; /* Étend le tableau à la largeur du conteneur */
-    table-layout: auto; /* Permet un ajustement automatique des colonnes */
-    overflow-x: auto; /* Défilement horizontal au niveau du tableau */
+.bareme-scroll {
+  flex: 0 1 auto;
+  min-height: 320px;
+  width: min(1180px, 100% - 36px);
+  margin: 8px auto 0;
+  overflow: auto;
+  border-top: 1px solid var(--line);
+  scrollbar-color: #48484e transparent;
 }
-
-.table_bareme th,
-.table_bareme td {
-    padding: 10px; /* Ajoute un espacement pour une meilleure lisibilité */
-    text-align: center; /* Centre le texte */
-    white-space: nowrap; /* Empêche les contenus longs de passer à la ligne */
+.bareme-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.calculator .bareme-scroll table {
+  margin: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: center;
+  white-space: nowrap;
+  font-size: 15px;
 }
-
-.column_left {
-    position: sticky;
-    left: 0;
+.bareme-scroll :is(th, td) { padding: 9px 13px; border-bottom: 1px solid #ffffff10; }
+.bareme-scroll thead th {
+  /* One pixel outside, so nothing shows through on fractional pixels. */
+  position: sticky;
+  top: -1px;
+  z-index: 1;
+  color: var(--run-text);
+  font-size: 14px;
+  background: var(--run-page);
+  border-bottom-color: var(--line);
 }
-
-.outer {
-    position: relative;
+.bareme-scroll thead span { display: block; color: var(--muted); font-size: 12px; }
+.bareme-scroll th:first-child {
+  position: sticky;
+  left: -1px;
+  padding-left: 0;
+  background: var(--run-page);
 }
-.inner {
-    overflow-x: scroll;
-    overflow-y: visible;
-    width: 400px;
-    margin-left: 100px;
+.bareme-scroll thead th:first-child { z-index: 2; color: var(--muted); }
+.bareme-scroll .bareme-category { border-left: 1px solid #5a5a62; }
+@media (hover: hover) {
+  .bareme-scroll tbody tr:hover :is(th, td) { background: var(--run-field); }
 }
-
-@media (max-width: 600px) or (max-height: 600px) {
-    .column_left {
-        /*position: relative;*/
-        max-width: 5%;
-        padding: 0;
-        margin: 0;
-    }
-
-
-    .table_bareme th,
-    .table_bareme td {
-        padding: 2px; /* Ajoute un espacement pour une meilleure lisibilité */
-        text-align: center; /* Centre le texte */
-        white-space: nowrap; /* Empêche les contenus longs de passer à la ligne */
-        font-size: 75%;
-    }
-
-
-    .table_container {
-        overflow: auto;
-        border: 5px solid #ccc;
-        margin: 0;
-    }
+@media (max-width: 620px) {
+  .calculator .bareme-filters input { padding: 0 12px; }
+  .calculator .bareme-switch button { padding: 0 9px; font-size: 13px; }
+  .bareme-scroll { width: calc(100% - 18px); margin-right: 0; }
+  .calculator .bareme-scroll table { font-size: 13px; }
+  .bareme-scroll :is(th, td) { padding: 8px 9px; }
+  .bareme-scroll th:first-child { white-space: normal; min-width: 84px; max-width: 112px; }
+}
+@media (max-width: 370px) {
+  .bareme-scroll { width: calc(100% - 12px); }
 }
