@@ -1,0 +1,340 @@
+import { after, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createServer } from 'vite'
+
+const vite = await createServer({
+  server: { middlewareMode: true, ws: false, hmr: false, watch: null },
+  optimizeDeps: { noDiscovery: true },
+})
+after(() => vite.close())
+const { totalMillisecondsToTime } = await vite.ssrLoadModule(
+  '/src/Utils/Utils.tsx'
+)
+
+const {
+  solve,
+  atPercent,
+  paceLabel,
+  clock,
+  distanceValue,
+  editCalculation,
+  editField,
+  parseClock,
+  parseDecimal,
+  parseDistance,
+  parseTime,
+  passages,
+  defaultPassage,
+  defaultStep,
+} = await vite.ssrLoadModule('/src/page/AllInOnePage/calculator.ts')
+
+const example = solve('pace', { distance: 800, time: 155 })
+const empty = { run: {}, target: 'pace' }
+
+test('modifier directement le résultat du 800 m conserve la distance', () => {
+  let state = editCalculation(empty, 'distance', '800', 'm')
+  state = editCalculation(state, 'time', '235', 'm')
+  assert.deepEqual(state, { run: example, target: 'pace' })
+  for (const text of ['3', '31', '310']) {
+    state = editCalculation(state, 'pace', text, 'm')
+    assert.equal(state.run.distance, 800)
+    assert.equal(state.target, 'time')
+  }
+  assert.equal(state.run.time, 152)
+  state = editCalculation(state, 'time', '2:35', 'm')
+  assert.deepEqual(state, { run: example, target: 'pace' })
+  state = editCalculation(state, 'speed', '18', 'm')
+  assert.equal(state.run.time, 160)
+  assert.equal(state.run.pace, 200)
+  assert.equal(state.run.distance, 800)
+})
+
+test('passer du 800 m au 400 m reprend l’allure exacte du chrono', () => {
+  const start = editCalculation(empty, 'distance', '800', 'm')
+  const reference = editCalculation(start, 'time', "2'35", 'm')
+  assert.equal(reference.target, 'pace')
+  for (const text of ['', '4', '40', '400']) {
+    const preview = editCalculation(reference, 'distance', text, 'm')
+    assert.equal(preview.target, 'time')
+    assert.equal(preview.run.pace, 193.75)
+    assert.equal(
+      preview.run.time,
+      text ? (155 * Number(text)) / 800 : undefined
+    )
+  }
+  const lap = editCalculation(reference, 'distance', '0,4', 'km')
+  assert.equal(clock(lap.run.time, true, 'split'), '01:17,50')
+  assert.equal(clock(lap.run.time, false, 'split'), '01:18')
+  assert.deepEqual(editCalculation(lap, 'distance', '800', 'm').run, example)
+})
+
+test('un chrono saisi avant la première distance reste fixe pendant la frappe', () => {
+  const start = editCalculation(empty, 'time', '235', 'm')
+  for (const text of ['8', '80', '800']) {
+    const preview = editCalculation(start, 'distance', text, 'm')
+    assert.equal(preview.target, 'pace')
+    assert.equal(preview.run.time, 155)
+    assert.equal(preview.run.pace, 155000 / Number(text))
+  }
+})
+
+test('le calculateur accepte les trois paires dans les deux ordres', () => {
+  const values = { distance: '10', time: '50:00', pace: '5:00', speed: '12' }
+  for (const [result, first, second] of [
+    ['pace', 'distance', 'time'],
+    ['time', 'distance', 'pace'],
+    ['time', 'distance', 'speed'],
+    ['distance', 'time', 'pace'],
+    ['distance', 'time', 'speed'],
+  ]) {
+    for (const [a, b] of [
+      [first, second],
+      [second, first],
+    ]) {
+      const initial = editCalculation(empty, a, values[a], 'km')
+      const state = editCalculation(initial, b, values[b], 'km')
+      assert.deepEqual(state, {
+        target: result,
+        run: { time: 3000, distance: 10000, pace: 300 },
+      })
+    }
+  }
+})
+
+test('une distance calculée reste modifiable et peut servir de référence', () => {
+  let state = editCalculation(empty, 'time', '4500', 'km')
+  state = editCalculation(state, 'pace', '430', 'km')
+  assert.equal(state.run.distance, 10000)
+  state = editCalculation(state, 'time', '900', 'km')
+  assert.equal(state.run.distance, 2000)
+  state = editCalculation(state, 'distance', '5', 'km')
+  assert.equal(state.run.time, 1350)
+  state = editCalculation(state, 'time', '2000', 'km')
+  assert.equal(state.run.distance, 5000)
+  assert.equal(state.run.pace, 240)
+})
+
+test('une saisie incomplète efface le résultat sans perdre la référence', () => {
+  let state = { run: example, target: 'pace' }
+  for (const text of ['', '0', '3:65', 'incorrect']) {
+    state = editCalculation(state, 'pace', text, 'm')
+    assert.equal(state.run.distance, 800)
+    assert.equal(state.run.pace, undefined)
+    assert.equal(state.run.time, undefined)
+  }
+  state = editCalculation(state, 'pace', '3′13,75″', 'm')
+  assert.deepEqual(state.run, example)
+  state = editCalculation(state, 'distance', '400', 'm')
+  assert.equal(state.run.time, 77.5)
+  state = editCalculation(state, 'time', '01:20', 'm')
+  state = editCalculation(state, 'distance', '500', 'm')
+  assert.equal(state.run.time, 100)
+  assert.equal(state.run.pace, 200)
+})
+
+test('sans valeurs ni avec une seule entrée, aucun résultat fictif', () => {
+  for (const target of ['time', 'pace', 'distance']) {
+    assert.equal(solve(target, {})[target], undefined)
+    assert.equal(solve(target, { distance: 800 })[target], undefined)
+  }
+  const first = editField('pace', {}, 'time', '235', 'm')
+  assert.equal(first.pace, undefined)
+  const run = editField('pace', first, 'distance', '800', 'm')
+  assert.equal(run.pace, 193.75)
+})
+
+test('une durée est plafonnée juste sous 100 heures', () => {
+  const max = { hours: 99, minutes: 59, seconds: 59 }
+  assert.deepEqual(totalMillisecondsToTime(359999050), {
+    ...max,
+    milliseconds: 50,
+  })
+  assert.deepEqual(totalMillisecondsToTime(360000000), {
+    ...max,
+    milliseconds: 999,
+  })
+})
+
+test('une durée invalide vaut zéro', () => {
+  const zero = { hours: 0, minutes: 0, seconds: 0, milliseconds: 0 }
+  for (const ms of [NaN, Infinity, -1]) {
+    assert.deepEqual(totalMillisecondsToTime(ms), zero)
+  }
+})
+
+test('une saisie progressive conserve le chrono de référence', () => {
+  let run = {}
+  for (const time of ['4', '45', '450', '4500'])
+    run = editField('distance', run, 'time', time, 'km')
+  for (const pace of ['4', '43', '430']) {
+    run = editField('distance', run, 'pace', pace, 'km')
+    assert.equal(run.time, 2700)
+  }
+  assert.equal(run.distance, 10000)
+  assert.equal(run.pace, 270)
+})
+
+test('chaque paire de mesures donne le même résultat dans les deux sens', () => {
+  const values = { distance: '10', time: '50:00', pace: '5:00', speed: '12' }
+  for (const [target, first, second] of [
+    ['pace', 'distance', 'time'],
+    ['time', 'distance', 'pace'],
+    ['time', 'distance', 'speed'],
+    ['distance', 'time', 'pace'],
+    ['distance', 'time', 'speed'],
+  ]) {
+    for (const [a, b] of [
+      [first, second],
+      [second, first],
+    ]) {
+      const initial = editField(target, {}, a, values[a], 'km')
+      assert.deepEqual(editField(target, initial, b, values[b], 'km'), {
+        time: 3000,
+        distance: 10000,
+        pace: 300,
+      })
+    }
+  }
+})
+
+test('le résultat est effacé pour toute valeur invalide', () => {
+  for (const v of [0, NaN, -10, Infinity, undefined]) {
+    const empty = solve('time', { ...example, pace: v })
+    assert.equal(empty.distance, 800)
+    assert.equal(empty.time, undefined)
+    assert.equal(empty.pace, undefined)
+  }
+})
+
+test('800 m en 2 min 35 s puis changement de distance à la même allure', () => {
+  for (const text of ['235', "2'35", '02:35', '2′35″']) {
+    const run = editField('pace', { distance: 800 }, 'time', text, 'm')
+    assert.equal(run.pace, 193.75)
+    assert.equal(paceLabel(run.pace, false), '3′14″')
+    assert.equal(paceLabel(run.pace, true), '3′13,75″')
+    assert.equal(editField('time', run, 'distance', '400', 'm').time, 77.5)
+  }
+})
+
+test('95 % de la vitesse sur 10 km et 85 % de la VMA', () => {
+  const base = solve('pace', { distance: 10000, time: 2400 })
+  assert.equal(paceLabel(atPercent(base.pace, 95), false), '4′13″')
+  assert.ok(Math.abs(3600 / atPercent(3600 / 16, 85) - 13.6) < 1e-10)
+  assert.equal(atPercent(base.pace, 0), undefined)
+})
+
+test('clavier mobile, unités et notation de piste', () => {
+  for (const input of ['4:30', '430', '0430', '4\'30"', '4 min 30 s', '270s']) {
+    assert.equal(parseClock(input), 270)
+  }
+  for (const input of ['1:30:00', '1h30', '1 h 30 min', '13000', '90']) {
+    assert.equal(parseClock(input), 5400)
+  }
+  assert.equal(parseClock('1h'), 3600)
+  assert.equal(parseClock('4,30', 'pace'), 270)
+  assert.equal(parseClock('12,05'), 12.05)
+  for (const input of [
+    '',
+    '0:00',
+    '1:60',
+    '01:60:00',
+    'bogus',
+    '-430',
+    '1234567',
+  ]) {
+    assert.equal(parseClock(input), undefined)
+  }
+  assert.equal(parseDecimal('13,5'), 13.5)
+  assert.equal(parseDecimal('13.5'), 13.5)
+  assert.equal(parseDecimal('1..5'), undefined)
+  assert.equal(
+    editField('pace', example, 'distance', '21,0975', 'km').distance,
+    21097.5
+  )
+  assert.equal(editField('time', example, 'distance', '400', 'm').time, 77.5)
+})
+
+test('les temps ne sont arrondis que lors de l’affichage', () => {
+  assert.equal(clock(3599.999, true), '01:00:00,00')
+  assert.equal(clock(299.9, false, 'pace'), '5:00')
+  assert.equal(clock(12.05, true, 'split'), '00:12,05')
+  assert.equal(clock(360000, false), '100:00:00')
+  const result = editField(
+    'pace',
+    solve('pace', { distance: 10000, time: 2507.25 }),
+    'distance',
+    '5000',
+    'm'
+  )
+  assert.equal(result.time, 2507.25)
+  assert.equal(result.pace, 501.45)
+})
+
+test('le passage proposé est intermédiaire et adapté à la distance', () => {
+  assert.equal(defaultPassage(800), 400)
+  assert.equal(defaultPassage(5000), 2500)
+  assert.equal(defaultPassage(10000), 5000)
+  assert.equal(defaultPassage(21097.5), 10000)
+  assert.equal(defaultPassage(42195), 21097.5)
+  for (const distance of [50, 100, 200, 250, 400, 1500, 3000, 20000, 50000]) {
+    const marker = defaultPassage(distance)
+    assert.ok(marker > 0 && marker < distance)
+  }
+})
+
+test('passage personnalisé en mètres ou kilomètres à allure constante', () => {
+  for (const [m, km] of [
+    ['200', '0,2'],
+    ['3500', '3,5'],
+    ['21097,5', '21,0975'],
+  ]) {
+    const distance = parseDistance(m, 'm')
+    assert.equal(parseDistance(km, 'km'), distance)
+    assert.equal(distanceValue(distance, 'km'), km)
+    assert.equal(distanceValue(distance, 'm'), m)
+  }
+  const split = editField('time', example, 'distance', '200', 'm')
+  assert.equal(clock(split.time, true, 'split'), '00:38,75')
+  assert.equal(example.distance, 800)
+  assert.equal(example.time, 155)
+  for (const text of ['', '0', '-1', '1,,5'])
+    assert.equal(parseDistance(text, 'km'), undefined)
+})
+
+test('les passages incluent la ligne d’arrivée et limitent les très longues listes', () => {
+  assert.deepEqual(passages(400, defaultStep(400), 10), [100, 200, 300, 400])
+  assert.deepEqual(
+    passages(21097.5, defaultStep(21097.5), 10),
+    [5000, 10000, 15000, 20000, 21097.5]
+  )
+  assert.equal(passages(42195, 100, 10).length, 10)
+  assert.equal(passages(42195, 100, 500).at(-1), 42195)
+})
+
+test('jusqu’au 400 m, un ou deux chiffres sont des secondes', () => {
+  for (const [text, distance, expected] of [
+    ['58', 400, 58],
+    ['75', 400, 75],
+    ['75,30', 400, 75.3],
+    ['12', 100, 12],
+    ['12,05', 100, 12.05],
+    ['12,', 100, 12],
+    ['105', 400, 65],
+    ['1:05', 400, 65],
+    ['58', 401, 3480],
+    ['58', undefined, 3480],
+    ['0', 400, undefined],
+    ['', 400, undefined],
+  ])
+    assert.equal(parseTime(text, distance), expected, text + ' ' + distance)
+
+  const start = editCalculation(empty, 'distance', '400', 'm')
+  assert.equal(editCalculation(start, 'time', '58', 'm').run.pace, 145)
+})
+
+test('une distance calculée ne change pas la lecture du temps', () => {
+  let state = editCalculation(empty, 'time', '1:00', 'm')
+  state = editCalculation(state, 'pace', '5:00', 'm')
+  assert.deepEqual([state.target, state.run.distance], ['distance', 200])
+  assert.equal(editCalculation(state, 'time', '58', 'm').run.time, 3480)
+})
